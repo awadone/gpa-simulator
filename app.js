@@ -365,34 +365,34 @@
 
   function pickHeroMood(sim) {
     if (sim.status === 'completed') {
-      return sim.isAchievable ? '🎉 Chúc mừng!' : '💙 Tự hào nhé!';
+      return sim.isAchievable ? 'Hoàn thành mục tiêu' : 'Đã kết thúc khóa';
     }
-    if (sim.status === 'achieved') return '✨ Quá đỉnh luôn!';
-    if (sim.status === 'impossible') return '🥺 Hơi cao rồi nè';
+    if (sim.status === 'achieved') return 'Vượt ngưỡng an toàn';
+    if (sim.status === 'impossible') return 'Cần điều chỉnh';
     const req = sim.requiredRemainingGpa || 0;
-    if (req <= 2.8) return '😊 Cực kỳ thoải mái!';
-    if (req <= 3.4) return '💪 Rất khả thi!';
-    return '🔥 Bứt phá thôi!';
+    if (req <= 2.8) return 'Biên độ rộng';
+    if (req <= 3.4) return 'Trong tầm tay';
+    return 'Cần tập trung cao';
   }
 
   function pickChartMood(traj) {
     if (!traj || !traj.valid || traj.points.length <= 1) {
-      return { text: '✨ Thêm môn để vẽ đường', cls: '' };
+      return { text: 'Chưa có học phần', cls: '' };
     }
     const m = traj.maintain;
     if (m.status === 'impossible') {
-      return { text: '🥺 Chỉnh nhẹ mục tiêu nhé', cls: 'is-tight' };
+      return { text: 'Vượt ngưỡng tối đa', cls: 'is-tight' };
     }
     if (m.status === 'achieved' || (m.status === 'completed' && m.isAchievable)) {
-      return { text: '🎉 Giữ vững siêu tốt!', cls: 'is-up' };
+      return { text: 'Đạt mục tiêu', cls: 'is-up' };
     }
     if (traj.totalDelta > 0.005) {
-      return { text: '🚀 Đang tăng lên nè!', cls: 'is-up' };
+      return { text: 'Xu hướng tăng', cls: 'is-up' };
     }
     if (traj.totalDelta < -0.005) {
-      return { text: '🫶 Hơi giảm nhẹ, cố bù nhé', cls: 'is-down' };
+      return { text: 'Xu hướng giảm', cls: 'is-down' };
     }
-    return { text: '💙 Đang giữ phong độ ổn', cls: '' };
+    return { text: 'Ổn định', cls: '' };
   }
 
   /**
@@ -437,18 +437,18 @@
     const labels = traj.points.map((p) => p.label);
     const gpaData = traj.points.map((p) => p.gpa);
     const targetData = traj.points.map(() => traj.targetGpa);
-    const pointColors = traj.points.map((p) => (p.isProjected ? '#38BDF8' : '#2563EB'));
-    const pointRadii = traj.points.map((p) => (p.isCurrent ? 6 : 5));
+    const pointColors = traj.points.map((p) => (p.isProjected ? 'rgba(56, 189, 248, 0.55)' : '#38BDF8'));
+    const pointRadii = traj.points.map((p) => (p.isCurrent ? 5.5 : 4.5));
     const yMin = yScaleMode === 'full' ? 0 : traj.minY;
     const yMax = yScaleMode === 'full' ? 4 : traj.maxY;
 
     const ctx = el.chartCanvas.getContext('2d');
 
     if (!gpaChart) {
-      const gradient = ctx.createLinearGradient(0, 0, 0, 260);
-      gradient.addColorStop(0, 'rgba(56, 189, 248, 0.28)');
-      gradient.addColorStop(0.65, 'rgba(37, 99, 235, 0.07)');
-      gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      const gradient = ctx.createLinearGradient(0, 0, 0, 290);
+      gradient.addColorStop(0, 'rgba(56, 189, 248, 0.20)');
+      gradient.addColorStop(0.65, 'rgba(56, 189, 248, 0.04)');
+      gradient.addColorStop(1, 'rgba(56, 189, 248, 0)');
 
       gpaChart = new window.Chart(ctx, {
         type: 'line',
@@ -458,38 +458,38 @@
             {
               label: 'GPA tích lũy',
               data: gpaData,
-              borderColor: '#2563EB',
+              borderColor: '#38BDF8',
               backgroundColor: gradient,
-              borderWidth: 3,
+              borderWidth: 2.5,
               fill: true,
-              tension: 0.36,
+              tension: 0.34,
               pointBackgroundColor: pointColors,
-              pointBorderColor: '#FFFFFF',
-              pointBorderWidth: 2.5,
+              pointBorderColor: '#090C14',
+              pointBorderWidth: 2,
               pointRadius: pointRadii,
-              pointHoverRadius: 8,
-              pointHoverBackgroundColor: '#0F172A',
-              pointHoverBorderColor: '#FFFFFF',
-              pointHoverBorderWidth: 2.5,
+              pointHoverRadius: 7,
+              pointHoverBackgroundColor: '#F1F5F9',
+              pointHoverBorderColor: '#38BDF8',
+              pointHoverBorderWidth: 2,
               segment: {
                 borderColor: (segCtx) => {
                   const pts = gpaChart.$trajPoints || [];
                   const endPt = pts[segCtx.p1DataIndex];
-                  return endPt && endPt.isProjected ? '#38BDF8' : '#2563EB';
+                  return endPt && endPt.isProjected ? 'rgba(56, 189, 248, 0.55)' : '#38BDF8';
                 },
                 borderDash: (segCtx) => {
                   const pts = gpaChart.$trajPoints || [];
                   const endPt = pts[segCtx.p1DataIndex];
-                  return endPt && endPt.isProjected ? [6, 5] : undefined;
+                  return endPt && endPt.isProjected ? [5, 5] : undefined;
                 },
               },
             },
             {
               label: 'GPA mục tiêu',
               data: targetData,
-              borderColor: '#0F172A',
-              borderWidth: 2,
-              borderDash: [7, 6],
+              borderColor: '#F59E0B',
+              borderWidth: 1.75,
+              borderDash: [6, 5],
               fill: false,
               tension: 0,
               pointRadius: 0,
@@ -501,7 +501,7 @@
           responsive: true,
           maintainAspectRatio: false,
           animation: {
-            duration: 380,
+            duration: 360,
             easing: 'easeOutQuart',
           },
           interaction: {
@@ -511,15 +511,15 @@
           plugins: {
             legend: { display: false },
             tooltip: {
-              backgroundColor: '#0F172A',
-              titleColor: '#FFFFFF',
-              bodyColor: '#E0F2FE',
-              borderColor: '#38BDF8',
+              backgroundColor: '#0E1320',
+              titleColor: '#F1F5F9',
+              bodyColor: '#CBD5E1',
+              borderColor: 'rgba(255, 255, 255, 0.14)',
               borderWidth: 1,
               padding: 12,
-              cornerRadius: 12,
-              titleFont: { family: "'Plus Jakarta Sans', sans-serif", size: 13, weight: '700' },
-              bodyFont: { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: '500' },
+              cornerRadius: 10,
+              titleFont: { family: "'Plus Jakarta Sans', sans-serif", size: 12.5, weight: '700' },
+              bodyFont: { family: "'JetBrains Mono', monospace", size: 11.5, weight: '500' },
               displayColors: false,
               callbacks: {
                 title(items) {
@@ -534,11 +534,11 @@
                   if (item.datasetIndex === 1) {
                     return `Mục tiêu: ${formatGpa(item.parsed.y)}`;
                   }
-                  const lines = [`GPA tích lũy: ${formatGpa(pt.gpa)} (${formatCredits(pt.credits)} TC)`];
+                  const lines = [`GPA: ${formatGpa(pt.gpa)} (${formatCredits(pt.credits)} TC)`];
                   if (!pt.isCurrent) {
-                    const tag = pt.isProjected ? 'dự phóng tối thiểu' : 'dự kiến';
-                    lines.push(`Điểm môn (${tag}): ${pt.letter || ''} (${formatGpa(pt.courseGpa4)})`);
-                    lines.push(`Thay đổi so với hiện tại: ${formatDelta(pt.deltaFromCurrent)}`);
+                    const tag = pt.isProjected ? 'dự phóng' : 'dự kiến';
+                    lines.push(`Học phần (${tag}): ${pt.letter || ''} (${formatGpa(pt.courseGpa4)})`);
+                    lines.push(`Chênh lệch: ${formatDelta(pt.deltaFromCurrent)}`);
                   }
                   return lines;
                 },
@@ -548,10 +548,10 @@
           scales: {
             x: {
               grid: { display: false },
-              border: { color: '#E2E8F0' },
+              border: { color: 'rgba(255, 255, 255, 0.08)' },
               ticks: {
-                color: '#475569',
-                font: { family: "'Plus Jakarta Sans', sans-serif", size: 11, weight: '600' },
+                color: '#94A3B8',
+                font: { family: "'Plus Jakarta Sans', sans-serif", size: 11, weight: '500' },
                 maxRotation: 25,
                 minRotation: 0,
               },
@@ -560,11 +560,11 @@
               min: yMin,
               max: yMax,
               border: { display: false },
-              grid: { color: '#E2E8F0', tickLength: 0 },
+              grid: { color: 'rgba(255, 255, 255, 0.06)', tickLength: 0 },
               ticks: {
-                color: '#64748B',
-                padding: 8,
-                font: { family: "'Plus Jakarta Sans', sans-serif", size: 11, weight: '600' },
+                color: '#94A3B8',
+                padding: 10,
+                font: { family: "'JetBrains Mono', monospace", size: 10.5, weight: '500' },
                 callback: (val) => Number(val).toFixed(2),
               },
             },
@@ -607,8 +607,8 @@
 
     if (res.status === 'empty') {
       el.maintainBannerTitle.textContent = 'Chưa có môn học trong bảng';
-      el.maintainMoodBadge.textContent = '✨ Bắt đầu thôi!';
-      el.maintainBannerDesc.textContent = 'Hãy nhấn "+ Thêm môn" để mô phỏng và vẽ đường biến động GPA nhé.';
+      el.maintainMoodBadge.textContent = 'Chờ dữ liệu';
+      el.maintainBannerDesc.textContent = 'Nhấn "+ Thêm môn" để mô phỏng và vẽ quỹ đạo biến động GPA.';
       el.maintainBannerValue.textContent = '—';
       el.maintainBannerLetter.textContent = '';
       return;
@@ -617,11 +617,11 @@
     if (res.status === 'completed') {
       el.maintainResultBanner.classList.add(res.isAchievable ? 'state-achieved' : 'state-impossible');
       el.maintainBannerTitle.textContent = res.isAchievable
-        ? `Đạt mục tiêu duy trì GPA ${formatGpa(res.targetGpa)}!`
-        : `Hơi thấp hơn mục tiêu ${formatGpa(res.targetGpa)}`;
-      el.maintainMoodBadge.textContent = res.isAchievable ? '🎉 Xuất sắc!' : '🫶 Bù thêm nhé!';
+        ? `Đạt mục tiêu duy trì GPA ${formatGpa(res.targetGpa)}`
+        : `Thấp hơn mục tiêu ${formatGpa(res.targetGpa)}`;
+      el.maintainMoodBadge.textContent = res.isAchievable ? 'Đạt chuẩn' : 'Cần bù thêm';
       el.maintainBannerDesc.textContent = res.isAchievable
-        ? `Sau ${formatCredits(res.totalPlannedCredits)} TC dự kiến (tổng ${formatCredits(res.newTotalCredits)} TC), GPA dự kiến của bạn là ${formatGpa(res.projectedGpa)} (${res.projectedClassification.label}).`
+        ? `Sau ${formatCredits(res.totalPlannedCredits)} TC dự kiến (tổng ${formatCredits(res.newTotalCredits)} TC), GPA dự kiến là ${formatGpa(res.projectedGpa)} (${res.projectedClassification.label}).`
         : `Với điểm dự kiến hiện tại, GPA sau kỳ là ${formatGpa(res.projectedGpa)} — thấp hơn mục tiêu ${formatGpa(res.shortfall)} điểm.`;
       el.maintainBannerValue.textContent = formatGpa(res.projectedGpa);
       el.maintainBannerLetter.textContent = res.projectedClassification.label;
@@ -631,8 +631,8 @@
     if (res.status === 'achieved') {
       el.maintainResultBanner.classList.add('state-achieved');
       el.maintainBannerTitle.textContent = `Đã đủ duy trì GPA ${formatGpa(res.targetGpa)}`;
-      el.maintainMoodBadge.textContent = '✨ Dư sức!';
-      el.maintainBannerDesc.textContent = `Với ${formatCredits(res.ungradedCredits)} TC chưa có điểm, bạn chỉ cần qua môn D (1.0) là GPA vẫn đạt ${formatGpa(res.minPassGpa)}.`;
+      el.maintainMoodBadge.textContent = 'An toàn';
+      el.maintainBannerDesc.textContent = `Với ${formatCredits(res.ungradedCredits)} TC chưa có điểm, chỉ cần qua môn D (1.0) thì GPA vẫn đạt ${formatGpa(res.minPassGpa)}.`;
       el.maintainBannerValue.textContent = '≥ 1.00';
       el.maintainBannerLetter.textContent = 'Tối thiểu chữ D';
       return;
@@ -644,8 +644,8 @@
       const letterGpa = res.estimate10 ? res.estimate10.suggestedLetterGpa4.toFixed(1) : '';
       const range10 = res.estimate10 ? res.estimate10.rangeLabel : '';
       el.maintainBannerTitle.textContent = `Cần đạt cho ${formatCredits(res.ungradedCredits)} TC chưa có điểm`;
-      el.maintainMoodBadge.textContent = res.requiredRemainingGpa <= 3.2 ? '😊 Khả thi!' : '💪 Cố lên!';
-      el.maintainBannerDesc.textContent = `Để duy trì/đạt GPA ${formatGpa(res.targetGpa)} sau tổng ${formatCredits(res.newTotalCredits)} TC (tham khảo hệ 10: ${range10}).`;
+      el.maintainMoodBadge.textContent = res.requiredRemainingGpa <= 3.2 ? 'Khả thi' : 'Tập trung cao';
+      el.maintainBannerDesc.textContent = `Để duy trì GPA ${formatGpa(res.targetGpa)} sau tổng ${formatCredits(res.newTotalCredits)} TC (tham khảo hệ 10: ${range10}).`;
       el.maintainBannerValue.textContent = formatGpa(res.requiredRemainingGpa);
       el.maintainBannerLetter.textContent = letter ? `≈ chữ ${letter} (${letterGpa})` : '';
 
@@ -657,8 +657,8 @@
     }
 
     el.maintainResultBanner.classList.add('state-impossible');
-    el.maintainBannerTitle.textContent = `Chưa thể chạm mốc ${formatGpa(res.targetGpa)} chỉ với bảng môn này`;
-    el.maintainMoodBadge.textContent = '🥺 Hơi căng!';
+    el.maintainBannerTitle.textContent = `Chưa thể chạm mốc ${formatGpa(res.targetGpa)} trong bảng môn này`;
+    el.maintainMoodBadge.textContent = 'Vượt trần';
     el.maintainBannerDesc.textContent = `Dù đạt A (4.0) tất cả ${formatCredits(res.ungradedCredits)} TC còn lại, GPA tối đa sau kỳ là ${formatGpa(res.maxPossibleGpa)} (thiếu ${formatGpa(res.shortfall)}).`;
     el.maintainBannerValue.textContent = `>${formatGpa(4)}`;
     el.maintainBannerLetter.textContent = `Tối đa ${formatGpa(res.maxPossibleGpa)}`;
@@ -673,7 +673,7 @@
     if (sim.planned.totalCourses > 0) {
       pills.push(`<span class="meta-pill">Trong bảng: <strong>${formatCredits(sim.planned.plannedCredits)} TC</strong></span>`);
       if (Math.abs(sim.planned.creditDelta) < Core.EPSILON) {
-        pills.push('<span class="meta-pill ok">✓ Khớp tín chỉ còn lại</span>');
+        pills.push('<span class="meta-pill ok">Khớp tín chỉ còn lại</span>');
       } else if (sim.planned.creditDelta < 0) {
         pills.push(`<span class="meta-pill warn">Còn thiếu ${formatCredits(Math.abs(sim.planned.creditDelta))} TC chưa xếp</span>`);
       } else {
@@ -713,7 +713,7 @@
     ];
 
     if (wi.status === 'completed') {
-      rows.push(`<div class="whatif-row"><span>So với mục tiêu ${formatGpa(sim.targetGpa)}</span><strong>${wi.isAchievable ? 'Đạt mục tiêu ✨' : `Thiếu ${formatGpa(wi.shortfall)}`}</strong></div>`);
+      rows.push(`<div class="whatif-row"><span>So với mục tiêu ${formatGpa(sim.targetGpa)}</span><strong>${wi.isAchievable ? 'Đạt mục tiêu' : `Thiếu ${formatGpa(wi.shortfall)}`}</strong></div>`);
     } else if (wi.status === 'achieved') {
       rows.push('<div class="whatif-row"><span>Phần còn lại</span><strong>Chỉ cần qua môn ≥ D</strong></div>');
     } else if (wi.status === 'feasible') {
@@ -827,7 +827,7 @@
       el.validationAlert.textContent = sim.error;
       el.resultHero.className = 'bento-card bento-hero-card';
       el.statusBadge.textContent = 'Kiểm tra dữ liệu';
-      el.heroMoodPill.textContent = '💡 Xem lại nhé';
+      el.heroMoodPill.textContent = 'Chưa hợp lệ';
       el.heroValue.textContent = '—';
       el.heroUnit.textContent = '/ 4.00';
       el.heroConversions.innerHTML = '';

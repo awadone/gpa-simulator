@@ -3,43 +3,42 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GPA Planner 4.0 &mdash; Mô phỏng &amp; Biểu đồ trực quan</title>
+  <title>GPA Planner 4.0 &mdash; Cosmic Editorial</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Quicksand:wght@600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div class="cosmic-rims" aria-hidden="true">
+    <div class="rim rim-blue"></div>
+    <div class="rim rim-amber"></div>
+  </div>
+
   <div class="app-shell">
     <!-- Top Bar -->
     <header class="topbar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
-            <path d="M6 12v5c3 3 9 3 12 0v-5" />
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M8 14.5l3-3 2.2 2.2L16.5 9" />
           </svg>
         </div>
         <div>
           <div class="brand-title-row">
             <h1>GPA Planner <span class="brand-accent">4.0</span></h1>
-            <span class="mini-badge">Bento Studio</span>
+            <span class="mini-badge">Học vụ &middot; Mô phỏng</span>
           </div>
-          <p class="subtitle">Mô phỏng biến động GPA theo từng môn học &middot; Quy đổi tham khảo hệ 10</p>
+          <p class="subtitle">Theo dõi quỹ đạo điểm tích lũy theo từng học phần và quy đổi tham khảo hệ 10.</p>
         </div>
       </div>
 
       <div class="topbar-actions">
-        <button type="button" class="btn btn-soft" id="btnShowScale">
-          <span aria-hidden="true">&#128218;</span> Bảng quy đổi
-        </button>
-        <a class="btn btn-soft" href="tests.html">
-          <span aria-hidden="true">&#9989;</span> Unit Test
-        </a>
-        <button type="button" class="btn btn-soft" id="btnLoadSample">
-          <span aria-hidden="true">&#10024;</span> Dữ liệu mẫu
-        </button>
-        <button type="button" class="btn btn-outline-dark" id="btnReset">Làm mới</button>
+        <button type="button" class="btn btn-soft" id="btnShowScale">Bảng quy đổi</button>
+        <a class="btn btn-soft" href="tests.html">Unit Test</a>
+        <button type="button" class="btn btn-soft" id="btnLoadSample">Dữ liệu mẫu</button>
+        <button type="button" class="btn btn-outline-subtle" id="btnReset">Làm mới</button>
       </div>
     </header>
 
@@ -57,7 +56,7 @@
             <p class="card-desc">Đường cong cập nhật ngay khi bạn sửa điểm hoặc số tín chỉ của bất kỳ môn nào.</p>
           </div>
           <div class="chart-head-right">
-            <span class="mood-badge" id="chartMoodBadge">&#10024; Sẵn sàng!</span>
+            <span class="mood-badge" id="chartMoodBadge">Sẵn sàng</span>
             <button type="button" class="chip-toggle" id="btnToggleYScale" title="Chuyển giữa tự động phóng to và toàn thang 0.0–4.0">
               Trục Y: <strong id="yScaleLabel">Tự động</strong>
             </button>
@@ -84,8 +83,8 @@
       <!-- BENTO 2 (Right Hero): Thẻ kết quả chính + cảm xúc cute -->
       <article class="bento-card bento-hero-card" id="resultHero">
         <div class="hero-top-row">
-          <span class="status-badge" id="statusBadge">Đang tính...</span>
-          <span class="cute-pill" id="heroMoodPill">&#127919; Cố lên!</span>
+          <span class="status-badge" id="statusBadge">Đang tính</span>
+          <span class="cute-pill" id="heroMoodPill">Tổng quan</span>
         </div>
 
         <p class="hero-caption" id="heroCaption">Điểm trung bình tối thiểu cần đạt cho phần tín chỉ còn lại</p>
@@ -136,7 +135,7 @@
       <!-- BENTO 3: Dải 4 thẻ thống kê nhanh -->
       <section class="bento-stats-strip" aria-label="Thống kê nhanh">
         <article class="bento-card stat-card">
-          <div class="stat-icon" aria-hidden="true">&#128216;</div>
+          <div class="stat-index" aria-hidden="true">01</div>
           <div class="stat-body">
             <span class="stat-label">Đã tích lũy</span>
             <strong class="stat-val" id="statEarned">0 TC</strong>
@@ -145,7 +144,7 @@
         </article>
 
         <article class="bento-card stat-card">
-          <div class="stat-icon sky" aria-hidden="true">&#129517;</div>
+          <div class="stat-index sky" aria-hidden="true">02</div>
           <div class="stat-body">
             <span class="stat-label">Tín chỉ còn lại</span>
             <strong class="stat-val" id="statRemaining">0 TC</strong>
@@ -154,7 +153,7 @@
         </article>
 
         <article class="bento-card stat-card">
-          <div class="stat-icon dark" aria-hidden="true">&#128640;</div>
+          <div class="stat-index amber" aria-hidden="true">03</div>
           <div class="stat-body">
             <span class="stat-label">GPA tối đa</span>
             <strong class="stat-val" id="statMax">0.00</strong>
@@ -163,7 +162,7 @@
         </article>
 
         <article class="bento-card stat-card">
-          <div class="stat-icon soft" aria-hidden="true">&#128737;</div>
+          <div class="stat-index muted" aria-hidden="true">04</div>
           <div class="stat-body">
             <span class="stat-label">Mức sàn qua môn (D)</span>
             <strong class="stat-val" id="statMinPass">0.00</strong>

@@ -4,12 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Unit Test &mdash; GPA Core Logic</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <style>
     .test-shell {
+      position: relative;
+      z-index: 1;
       max-width: 920px;
       margin: 0 auto;
-      padding: 24px 20px 48px;
+      padding: 26px 22px 52px;
     }
     .test-summary {
       display: flex;
@@ -21,69 +26,81 @@
     .test-list {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
     }
     .test-item {
-      padding: 12px 14px;
+      padding: 13px 16px;
       border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       background: var(--surface);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
       gap: 12px;
     }
     .test-item.pass {
-      border-color: var(--success-border);
-      background: var(--success-soft);
+      border-color: var(--moon-border);
+      border-left: 3px solid var(--moon);
     }
     .test-item.fail {
-      border-color: var(--danger-border);
-      background: var(--danger-soft);
+      border-color: var(--amber-border);
+      border-left: 3px solid var(--amber);
     }
     .test-name {
       font-weight: 600;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
+      color: var(--text);
     }
     .test-error {
       margin-top: 4px;
-      font-size: 0.8rem;
-      color: var(--danger);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      color: var(--amber);
+      font-family: var(--font-mono);
       white-space: pre-wrap;
     }
     .cli-box {
       margin-top: 18px;
       padding: 12px 14px;
       border-radius: var(--radius-sm);
-      background: var(--surface-alt);
+      background: var(--input-bg);
       border: 1px solid var(--border);
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       color: var(--text-muted);
     }
     code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      padding: 1px 5px;
+      font-family: var(--font-mono);
+      padding: 1px 6px;
       border-radius: 5px;
-      background: var(--surface);
+      background: rgba(255, 255, 255, 0.05);
       border: 1px solid var(--border);
-      color: var(--text);
+      color: var(--moon);
+      font-size: 0.8rem;
     }
   </style>
 </head>
 <body>
+  <div class="cosmic-rims" aria-hidden="true">
+    <div class="rim rim-blue"></div>
+    <div class="rim rim-amber"></div>
+  </div>
   <div class="test-shell">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">&#10003;</div>
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+        </div>
         <div>
-          <h1>Kiểm thử tự động (Unit Test)</h1>
+          <h1>Kiểm thử tự động</h1>
           <p class="subtitle">Kiểm chứng toàn bộ công thức quy đổi &amp; mô phỏng trong <code>gpa-core.js</code></p>
         </div>
       </div>
       <div class="topbar-actions">
-        <button type="button" class="btn btn-secondary" id="btnRerun">Chạy lại test</button>
-        <a class="btn btn-ghost" href="index.html">&larr; Quay lại ứng dụng</a>
+        <button type="button" class="btn btn-primary" id="btnRerun">Chạy lại test</button>
+        <a class="btn btn-soft" href="index.html">&larr; Quay lại ứng dụng</a>
       </div>
     </header>
 
@@ -401,8 +418,8 @@
 
         summaryEl.innerHTML = `
           <span class="chip">Tổng: <strong>${tests.length}</strong> test</span>
-          <span class="chip" style="border-color:var(--success-border);background:var(--success-soft);color:var(--success)">Đạt: <strong>${passed}</strong></span>
-          <span class="chip" style="border-color:${failed ? 'var(--danger-border)' : 'var(--border)'};background:${failed ? 'var(--danger-soft)' : 'var(--surface-alt)'};color:${failed ? 'var(--danger)' : 'var(--text-muted)'}">Lỗi: <strong>${failed}</strong></span>
+          <span class="chip chip-blue">Đạt: <strong>${passed}</strong></span>
+          <span class="chip" style="border-color:${failed ? 'var(--amber-border)' : 'var(--border)'};background:${failed ? 'var(--amber-soft)' : 'var(--input-bg)'};color:${failed ? 'var(--amber)' : 'var(--text-muted)'}">Lỗi: <strong>${failed}</strong></span>
         `;
       }
 
