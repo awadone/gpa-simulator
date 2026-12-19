@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Unit Test &mdash; GPA Core Logic</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .test-shell {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 24px 20px 48px;
+    }
+    .test-summary {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin: 14px 0 18px;
+    }
+    .test-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .test-item {
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .test-item.pass {
+      border-color: var(--success-border);
+      background: var(--success-soft);
+    }
+    .test-item.fail {
+      border-color: var(--danger-border);
+      background: var(--danger-soft);
+    }
+    .test-name {
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    .test-error {
+      margin-top: 4px;
+      font-size: 0.8rem;
+      color: var(--danger);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: pre-wrap;
+    }
+    .cli-box {
+      margin-top: 18px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <div class="test-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">&#10003;</div>
+        <div>
+          <h1>Kiểm thử tự động (Unit Test)</h1>
+          <p class="subtitle">Kiểm chứng toàn bộ công thức quy đổi &amp; mô phỏng trong <code>gpa-core.js</code></p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-secondary" id="btnRerun">Chạy lại test</button>
+        <a class="btn btn-ghost" href="index.html">&larr; Quay lại ứng dụng</a>
+      </div>
+    </header>
+
+    <div class="test-summary" id="testSummary"></div>
+    <div class="test-list" id="testList"></div>
+
+    <div class="cli-box">
+      Nếu bạn có cài đặt <strong>Node.js</strong>, bạn cũng có thể chạy cùng bộ kiểm thử này bằng dòng lệnh:
+      <code>node --test gpa-core.test.js</code>
+    </div>
+  </div>
+
+  <script src="gpa-core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const {
+        convertTenToLetter,
+        convertTenToFour,
+        convertLetterToFour,
+        estimateTenScaleFromGpa4,
+        classifyDegree,
+        calculateGpaFromCourses,
+        suggestGradeMix,
+        simulateGraduation,
+        buildTargetComparison,
+        parseNumber,
+      } = window.GpaCore;
+
+      function equal(actual, expected, msg) {
+        if (!Object.is(actual, expected)) {
+          throw new Error(`${msg || 'Assertion failed'}: nhận ${JSON.stringify(actual)}, mong đợi ${JSON.stringify(expected)}`);
+        }
+      }
+
+      function ok(cond, msg) {
+        if (!cond) throw new Error(msg || 'Expected truthy value');
+      }
+
+      function approx(actual, expected, tol = 1e-6, msg) {
+        if (Math.abs(actual - expected) > tol) {
+          throw new Error(`${msg || 'Approx failed'}: nhận ${actual}, mong đợi ${expected} (±${tol})`);
+        }
+      }
+
+      const tests = [
+        ['parseNumber: hỗ trợ cả dấu chấm và dấu phẩy thập phân', () => {
+          equal(parseNumber('3.25'), 3.25);
+          equal(parseNumber('3,25'), 3.25);
+          equal(parseNumber('  8,5 '), 8.5);
+          equal(parseNumber(4), 4);
+          equal(parseNumber(''), null);
+          equal(parseNumber('abc'), null);
+          equal(parseNumber(NaN), null);
+        }],
+        ['convertTenToLetter & convertTenToFour: toàn bộ 8 bậc và giá trị biên', () => {
+          const cases = [
+            [10.0, 'A', 4.0], [8.5, 'A', 4.0], [8.49, 'B+', 3.5], [8.0, 'B+', 3.5],
+            [7.99, 'B', 3.0], [7.0, 'B', 3.0], [6.99, 'C+', 2.5], [6.5, 'C+', 2.5],
+            [6.49, 'C', 2.0], [5.5, 'C', 2.0], [5.49, 'D+', 1.5], [5.0, 'D+', 1.5],
+            [4.99, 'D', 1.0], [4.0, 'D', 1.0], [3.99, 'F', 0.0], [0.0, 'F', 0.0],
+          ];
+          for (const [s, l, g] of cases) {
+            equal(convertTenToLetter(s), l, `Chữ tại ${s}`);
+            equal(convertTenToFour(s), g, `Hệ 4 tại ${s}`);
+          }
+          equal(convertTenToLetter(-0.1), null);
+          equal(convertTenToLetter(10.1), null);
+          equal(convertTenToFour('invalid'), null);
+        }],
+        ['convertLetterToFour: hoa/thường, khoảng trắng và mã sai', () => {
+          equal(convertLetterToFour('A'), 4.0);
+          equal(convertLetterToFour('a'), 4.0);
+          equal(convertLetterToFour(' b+ '), 3.5);
+          equal(convertLetterToFour('c+'), 2.5);
+          equal(convertLetterToFour('d+'), 1.5);
+          equal(convertLetterToFour('f'), 0.0);
+          equal(convertLetterToFour('A+'), null);
+          equal(convertLetterToFour('E'), null);
+        }],
+        ['estimateTenScaleFromGpa4: quy đổi ngược đơn điệu tăng', () => {
+          equal(estimateTenScaleFromGpa4(0).min10, 0.0);
+          equal(estimateTenScaleFromGpa4(2).min10, 5.5);
+          equal(estimateTenScaleFromGpa4(3).min10, 7.0);
+          approx(estimateTenScaleFromGpa4(3.2).min10, 7.4);
+          equal(estimateTenScaleFromGpa4(3.2).suggestedLetter, 'B+');
+          equal(estimateTenScaleFromGpa4(4).min10, 8.5);
+          equal(estimateTenScaleFromGpa4(4).max10, 10.0);
+          const samples = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.2, 3.5, 3.6, 4];
+          let pm = -1, px = -1;
+          for (const s of samples) {
+            const r = estimateTenScaleFromGpa4(s);
+            ok(r.min10 >= pm && r.max10 >= px && r.min10 <= r.max10, `Đơn điệu lỗi tại ${s}`);
+            pm = r.min10; px = r.max10;
+          }
+          equal(estimateTenScaleFromGpa4(-0.5), null);
+          equal(estimateTenScaleFromGpa4(4.1), null);
+        }],
+        ['classifyDegree: chính xác tại các mốc biên xếp loại', () => {
+          equal(classifyDegree(4.0).label, 'Xuất sắc');
+          equal(classifyDegree(3.6).label, 'Xuất sắc');
+          equal(classifyDegree(3.59).label, 'Giỏi');
+          equal(classifyDegree(3.2).label, 'Giỏi');
+          equal(classifyDegree(3.19).label, 'Khá');
+          equal(classifyDegree(2.5).label, 'Khá');
+          equal(classifyDegree(2.49).label, 'Trung bình');
+          equal(classifyDegree(2.0).label, 'Trung bình');
+          equal(classifyDegree(1.99).label, 'Chưa đạt chuẩn tốt nghiệp');
+          equal(classifyDegree(4.5), null);
+        }],
+        ['calculateGpaFromCourses: trộn hệ 10 / chữ / hệ 4 & bỏ qua môn không tính', () => {
+          const res = calculateGpaFromCourses([
+            { name: 'Giải tích 1', credits: 3, inputMode: '10', score10: 8.6, includeInGpa: true },
+            { name: 'Lập trình C', credits: 3, inputMode: 'letter', letter: 'B+', includeInGpa: true },
+            { name: 'CTDL', credits: 4, inputMode: '4', score4: 3.0, includeInGpa: true },
+            { name: 'GDTC', credits: 2, inputMode: '10', score10: 9.0, includeInGpa: false },
+            { name: 'Lỗi', credits: 0, inputMode: '10', score10: 8.0, includeInGpa: true },
+          ]);
+          equal(res.earnedCredits, 10);
+          equal(res.countedCourses, 3);
+          equal(res.excludedCourses, 1);
+          equal(res.invalidCourses, 1);
+          approx(res.qualityPoints, 34.5);
+          equal(res.gpa, 3.45);
+          equal(res.classification.label, 'Giỏi');
+        }],
+        ['calculateGpaFromCourses: danh sách rỗng trả về 0', () => {
+          const res = calculateGpaFromCourses([]);
+          equal(res.earnedCredits, 0);
+          equal(res.gpa, 0);
+        }],
+        ['simulateGraduation: trường hợp khả thi bình thường', () => {
+          const sim = simulateGraduation({ earnedCredits: 90, currentGpa: 3.0, totalProgramCredits: 120, targetGpa: 3.2 });
+          equal(sim.valid, true);
+          equal(sim.status, 'feasible');
+          equal(sim.isAchievable, true);
+          equal(sim.remainingCredits, 30);
+          approx(sim.requiredRemainingGpaRaw, 3.8);
+          equal(sim.requiredRemainingGpa, 3.8);
+          equal(sim.maxPossibleGpa, 3.25);
+          equal(sim.estimate10.suggestedLetter, 'A');
+        }],
+        ['simulateGraduation: cảnh báo mục tiêu vượt trần tối đa', () => {
+          const sim = simulateGraduation({ earnedCredits: 90, currentGpa: 3.0, totalProgramCredits: 120, targetGpa: 3.6 });
+          equal(sim.status, 'impossible');
+          equal(sim.isAchievable, false);
+          equal(sim.maxPossibleGpa, 3.25);
+          equal(sim.shortfall, 0.35);
+          equal(sim.highestAchievableBenchmark.label, 'Giỏi');
+        }],
+        ['simulateGraduation: đã đủ mục tiêu từ trước', () => {
+          const sim = simulateGraduation({ earnedCredits: 100, currentGpa: 3.8, totalProgramCredits: 120, targetGpa: 2.5 });
+          equal(sim.status, 'achieved');
+          equal(sim.isAchievable, true);
+          equal(sim.requiredRemainingGpa, 0);
+        }],
+        ['simulateGraduation: đã hoàn thành toàn khóa', () => {
+          const pass = simulateGraduation({ earnedCredits: 120, currentGpa: 3.4, totalProgramCredits: 120, targetGpa: 3.2 });
+          const fail = simulateGraduation({ earnedCredits: 120, currentGpa: 3.1, totalProgramCredits: 120, targetGpa: 3.2 });
+          equal(pass.status, 'completed');
+          equal(pass.isAchievable, true);
+          equal(fail.status, 'completed');
+          equal(fail.isAchievable, false);
+          equal(fail.shortfall, 0.1);
+        }],
+        ['simulateGraduation: mô phỏng What-if với điểm dự kiến', () => {
+          const planned = [
+            { name: 'Khóa luận', credits: 10, expectedLetter: 'A' },
+            { name: 'Chuyên đề 1', credits: 4 },
+            { name: 'Chuyên đề 2', credits: 6 },
+          ];
+          const imp = simulateGraduation({ earnedCredits: 100, currentGpa: 3.0, totalProgramCredits: 120, targetGpa: 3.2, plannedCourses: planned });
+          equal(imp.planned.plannedCredits, 20);
+          equal(imp.whatIf.creditsLeftAfterGraded, 10);
+          equal(imp.whatIf.status, 'impossible');
+
+          const okSim = simulateGraduation({ earnedCredits: 100, currentGpa: 3.0, totalProgramCredits: 120, targetGpa: 3.1, plannedCourses: planned });
+          equal(okSim.whatIf.status, 'feasible');
+          approx(okSim.whatIf.requiredAfterGradedGpaRaw, 3.2);
+        }],
+        ['simulateGraduation: validate đầu vào không hợp lệ', () => {
+          equal(simulateGraduation({ earnedCredits: 130, currentGpa: 3.0, totalProgramCredits: 120, targetGpa: 3.2 }).valid, false);
+          equal(simulateGraduation({ earnedCredits: 90, currentGpa: 4.5, totalProgramCredits: 120, targetGpa: 3.2 }).valid, false);
+          equal(simulateGraduation({ earnedCredits: 90, currentGpa: 3.0, totalProgramCredits: 120, targetGpa: -1 }).valid, false);
+          equal(simulateGraduation({ earnedCredits: -5, currentGpa: 3.0, totalProgramCredits: 120, targetGpa: 3.2 }).valid, false);
+        }],
+        ['suggestGradeMix: đạt >= mục tiêu và không gợi ý điểm F', () => {
+          const mix = suggestGradeMix(3.25, 20);
+          const total = mix.parts.reduce((a, p) => a + p.credits, 0);
+          const avg = mix.parts.reduce((a, p) => a + p.credits * p.gpa4, 0) / total;
+          equal(total, 20);
+          ok(avg + 1e-9 >= 3.25, `GPA tổ hợp ${avg} phải >= 3.25`);
+
+          const passMix = suggestGradeMix(0.5, 10);
+          equal(passMix.parts[0].letter, 'D');
+        }],
+        ['buildTargetComparison: trả về đủ 4 mốc xếp loại chuẩn', () => {
+          const rows = buildTargetComparison({ earnedCredits: 90, currentGpa: 3.0, totalProgramCredits: 120 });
+          equal(rows.length, 4);
+          const byKey = Object.fromEntries(rows.map((r) => [r.key, r]));
+          equal(byKey.average.status, 'achieved');
+          equal(byKey.good.status, 'feasible');
+          equal(byKey.very_good.status, 'feasible');
+          equal(byKey.excellent.status, 'impossible');
+        }],
+      ];
+
+      function runAll() {
+        const listEl = document.getElementById('testList');
+        const summaryEl = document.getElementById('testSummary');
+        listEl.innerHTML = '';
+
+        let passed = 0;
+        let failed = 0;
+
+        for (const [name, fn] of tests) {
+          const item = document.createElement('div');
+          const left = document.createElement('div');
+          const title = document.createElement('div');
+          title.className = 'test-name';
+          title.textContent = name;
+          left.appendChild(title);
+
+          const badge = document.createElement('span');
+          badge.className = 'status-pill';
+
+          try {
+            fn();
+            passed += 1;
+            item.className = 'test-item pass';
+            badge.classList.add('achieved');
+            badge.textContent = 'PASS';
+          } catch (err) {
+            failed += 1;
+            item.className = 'test-item fail';
+            badge.classList.add('impossible');
+            badge.textContent = 'FAIL';
+            const errEl = document.createElement('div');
+            errEl.className = 'test-error';
+            errEl.textContent = err.message || String(err);
+            left.appendChild(errEl);
+          }
+
+          item.appendChild(left);
+          item.appendChild(badge);
+          listEl.appendChild(item);
+        }
+
+        summaryEl.innerHTML = `
+          <span class="chip">Tổng: <strong>${tests.length}</strong> test</span>
+          <span class="chip" style="border-color:var(--success-border);background:var(--success-soft);color:var(--success)">Đạt: <strong>${passed}</strong></span>
+          <span class="chip" style="border-color:${failed ? 'var(--danger-border)' : 'var(--border)'};background:${failed ? 'var(--danger-soft)' : 'var(--surface-alt)'};color:${failed ? 'var(--danger)' : 'var(--text-muted)'}">Lỗi: <strong>${failed}</strong></span>
+        `;
+      }
+
+      document.getElementById('btnRerun').addEventListener('click', runAll);
+      runAll();
+    })();
+  </script>
+</body>
+</html>

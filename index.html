@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tính GPA &amp; Mô phỏng Tốt nghiệp Hệ 4.0</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">4.0</div>
+        <div>
+          <h1>Tính GPA &amp; Mô phỏng Tốt nghiệp</h1>
+          <p class="subtitle">Hệ tín chỉ 4.0 &middot; Quy đổi tham khảo hệ 10 &middot; Mô phỏng các kỳ cuối</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-ghost" id="btnShowScale">Bảng quy đổi</button>
+        <a class="btn btn-ghost" href="tests.html">Unit Test</a>
+        <button type="button" class="btn btn-ghost" id="btnLoadSample">Dữ liệu mẫu</button>
+        <button type="button" class="btn btn-ghost btn-danger-text" id="btnReset">Làm mới</button>
+        <button type="button" class="btn btn-icon" id="btnThemeToggle" aria-label="Chuyển giao diện sáng/tối" title="Chuyển sáng/tối">
+          <span id="themeIcon" aria-hidden="true">&#9790;</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="layout-grid">
+      <!-- CỘT TRÁI: NHẬP LIỆU -->
+      <section class="input-column" aria-label="Nhập dữ liệu">
+        <!-- Thẻ 1: Dữ liệu hiện tại -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>1. Dữ liệu hiện tại</h2>
+              <p class="card-desc">Chọn nhập nhanh tổng tích lũy hoặc nhập chi tiết từng môn đã học.</p>
+            </div>
+            <div class="segmented-tabs" role="tablist" aria-label="Chế độ nhập dữ liệu hiện tại">
+              <button
+                type="button"
+                role="tab"
+                class="tab-btn is-active"
+                id="tabQuick"
+                data-mode="quick"
+                aria-selected="true"
+                aria-controls="panelQuick"
+              >
+                Nhập nhanh
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="tab-btn"
+                id="tabDetailed"
+                data-mode="detailed"
+                aria-selected="false"
+                aria-controls="panelDetailed"
+              >
+                Theo môn học
+              </button>
+            </div>
+          </div>
+
+          <!-- Panel Nhập nhanh -->
+          <div id="panelQuick" class="tab-panel" role="tabpanel" aria-labelledby="tabQuick">
+            <div class="form-row two-cols">
+              <label class="field">
+                <span>Số tín chỉ đã tích lũy</span>
+                <input
+                  type="number"
+                  id="quickCredits"
+                  min="0"
+                  max="300"
+                  step="0.5"
+                  inputmode="decimal"
+                  placeholder="VD: 90"
+                />
+              </label>
+              <label class="field">
+                <span>GPA hiện tại (hệ 4.0)</span>
+                <input
+                  type="number"
+                  id="quickGpa"
+                  min="0"
+                  max="4"
+                  step="0.01"
+                  inputmode="decimal"
+                  placeholder="VD: 3.15"
+                />
+              </label>
+            </div>
+          </div>
+
+          <!-- Panel Nhập từng môn -->
+          <div id="panelDetailed" class="tab-panel is-hidden" role="tabpanel" aria-labelledby="tabDetailed">
+            <div class="table-toolbar">
+              <div class="summary-chips">
+                <span class="chip">Tín chỉ tính GPA: <strong id="detailTotalCredits">0</strong></span>
+                <span class="chip chip-primary">GPA tính được: <strong id="detailCalculatedGpa">0.00</strong></span>
+                <span class="chip" id="detailClassChip">&mdash;</span>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnAddCourse">+ Thêm môn</button>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table" id="coursesTable">
+                <thead>
+                  <tr>
+                    <th class="col-name">Tên môn học</th>
+                    <th class="col-tc">TC</th>
+                    <th class="col-mode">Loại điểm</th>
+                    <th class="col-score">Điểm nhập</th>
+                    <th class="col-conv">Quy đổi</th>
+                    <th class="col-gpa-flag" title="Tích chọn nếu môn này được tính vào GPA">Tính GPA</th>
+                    <th class="col-act" aria-label="Xóa"></th>
+                  </tr>
+                </thead>
+                <tbody id="coursesTbody"></tbody>
+              </table>
+            </div>
+            <p id="coursesEmptyHint" class="empty-hint is-hidden">Chưa có môn học nào. Nhấn <strong>+ Thêm môn</strong> để bắt đầu tính GPA tự động.</p>
+            <p id="coursesWarning" class="inline-note is-hidden"></p>
+          </div>
+        </article>
+
+        <!-- Thẻ 2: Mô phỏng tốt nghiệp & các kỳ cuối -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>2. Mục tiêu tốt nghiệp &amp; Các kỳ cuối</h2>
+              <p class="card-desc">Thiết lập tổng số tín chỉ toàn khóa, mục tiêu GPA và danh sách môn dự kiến.</p>
+            </div>
+          </div>
+
+          <div class="form-row two-cols">
+            <label class="field">
+              <span>Tổng số tín chỉ toàn khóa</span>
+              <input
+                type="number"
+                id="totalProgramCredits"
+                min="1"
+                max="350"
+                step="0.5"
+                inputmode="decimal"
+                placeholder="VD: 120"
+              />
+            </label>
+            <label class="field">
+              <span>GPA mục tiêu (hệ 4.0)</span>
+              <input
+                type="number"
+                id="targetGpa"
+                min="0"
+                max="4"
+                step="0.01"
+                inputmode="decimal"
+                placeholder="VD: 3.20"
+              />
+            </label>
+          </div>
+
+          <div class="preset-row">
+            <span class="preset-label">Chọn nhanh mốc bằng:</span>
+            <div class="preset-buttons" id="targetPresets">
+              <button type="button" class="pill-btn" data-target="2.00">Trung bình (2.00)</button>
+              <button type="button" class="pill-btn" data-target="2.50">Khá (2.50)</button>
+              <button type="button" class="pill-btn" data-target="3.20">Giỏi (3.20)</button>
+              <button type="button" class="pill-btn" data-target="3.60">Xuất sắc (3.60)</button>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="sub-header">
+            <div>
+              <h3>Danh sách môn học kỳ tới / kỳ cuối</h3>
+              <p class="card-desc">Không bắt buộc. Bạn có thể chọn thêm <em>Điểm dự kiến</em> để thử kịch bản What-if.</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnAddPlanned">+ Thêm môn dự kiến</button>
+          </div>
+
+          <div class="planned-meta" id="plannedMeta"></div>
+
+          <div class="table-wrap">
+            <table class="data-table" id="plannedTable">
+              <thead>
+                <tr>
+                  <th class="col-name">Tên môn học</th>
+                  <th class="col-tc">TC</th>
+                  <th class="col-expected">Điểm dự kiến (tùy chọn)</th>
+                  <th class="col-act" aria-label="Xóa"></th>
+                </tr>
+              </thead>
+              <tbody id="plannedTbody"></tbody>
+            </table>
+          </div>
+          <p id="plannedEmptyHint" class="empty-hint">Chưa có môn kỳ cuối nào. Hệ thống sẽ tính dựa trên tổng số tín chỉ còn lại.</p>
+        </article>
+      </section>
+
+      <!-- CỘT PHẢI: KẾT QUẢ & GỢI Ý -->
+      <aside class="result-column" aria-label="Kết quả tính toán và gợi ý">
+        <div class="sticky-panel">
+          <!-- Thông báo lỗi validation -->
+          <div id="validationAlert" class="alert alert-danger is-hidden" role="alert"></div>
+
+          <!-- Thẻ kết quả chính -->
+          <article class="card result-hero" id="resultHero">
+            <div class="status-badge" id="statusBadge">Đang tính...</div>
+            <p class="hero-caption" id="heroCaption">Điểm trung bình tối thiểu cần đạt cho phần tín chỉ còn lại</p>
+
+            <div class="hero-metric">
+              <span class="hero-value" id="heroValue">&mdash;</span>
+              <span class="hero-unit" id="heroUnit">/ 4.00</span>
+            </div>
+
+            <div class="hero-conversions" id="heroConversions"></div>
+
+            <p class="hero-message" id="heroMessage"></p>
+
+            <div class="mix-box is-hidden" id="gradeMixBox">
+              <div class="mix-title">Gợi ý phân bổ điểm tham khảo</div>
+              <div class="mix-content" id="gradeMixText"></div>
+            </div>
+          </article>
+
+          <!-- Thanh trực quan Hiện tại - Mục tiêu - Tối đa -->
+          <article class="card">
+            <div class="card-header compact">
+              <h2>Biên độ GPA tốt nghiệp</h2>
+              <span class="muted-small" id="rangeSubtitle">Thang 0.00 – 4.00</span>
+            </div>
+
+            <div class="range-track-wrap">
+              <div class="range-track">
+                <div class="range-possible" id="barPossible"></div>
+                <div class="range-current" id="barCurrent"></div>
+                <div class="marker marker-current" id="markerCurrent" title="GPA hiện tại"></div>
+                <div class="marker marker-target" id="markerTarget" title="GPA mục tiêu"></div>
+                <div class="marker marker-max" id="markerMax" title="GPA tối đa có thể đạt"></div>
+              </div>
+              <div class="range-scale">
+                <span>0.0</span>
+                <span>1.0</span>
+                <span>2.0</span>
+                <span>2.5</span>
+                <span>3.2</span>
+                <span>3.6</span>
+                <span>4.0</span>
+              </div>
+            </div>
+
+            <div class="legend-grid">
+              <div class="legend-item">
+                <span class="dot dot-current"></span>
+                <span>Hiện tại: <strong id="legCurrent">&mdash;</strong></span>
+              </div>
+              <div class="legend-item">
+                <span class="dot dot-target"></span>
+                <span>Mục tiêu: <strong id="legTarget">&mdash;</strong></span>
+              </div>
+              <div class="legend-item">
+                <span class="dot dot-max"></span>
+                <span>Tối đa: <strong id="legMax">&mdash;</strong></span>
+              </div>
+            </div>
+
+            <div class="stats-grid">
+              <div class="stat-box">
+                <span class="stat-label">Đã tích lũy</span>
+                <strong class="stat-val" id="statEarned">0 TC</strong>
+                <span class="stat-sub" id="statCurrentClass">&mdash;</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Tín chỉ còn lại</span>
+                <strong class="stat-val" id="statRemaining">0 TC</strong>
+                <span class="stat-sub" id="statProgress">0% khóa</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">GPA tối đa</span>
+                <strong class="stat-val" id="statMax">0.00</strong>
+                <span class="stat-sub" id="statMaxClass">&mdash;</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Nếu qua môn (D)</span>
+                <strong class="stat-val" id="statMinPass">0.00</strong>
+                <span class="stat-sub">Mức sàn qua môn</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Phân tích What-if nếu người dùng điền điểm dự kiến -->
+          <article class="card is-hidden" id="whatIfCard">
+            <div class="card-header compact">
+              <h2>Mô phỏng theo điểm dự kiến (What-if)</h2>
+              <span class="status-pill" id="whatIfPill">&mdash;</span>
+            </div>
+            <div id="whatIfBody" class="whatif-body"></div>
+          </article>
+
+          <!-- Bảng so sánh mốc xếp loại -->
+          <article class="card">
+            <div class="card-header compact">
+              <h2>So sánh các mốc xếp loại</h2>
+              <span class="muted-small">Điểm cần đạt ở phần còn lại</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table compact-table">
+                <thead>
+                  <tr>
+                    <th>Xếp loại</th>
+                    <th>Mốc</th>
+                    <th>Cần (hệ 4)</th>
+                    <th>Tham khảo (10)</th>
+                    <th>Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody id="comparisonTbody"></tbody>
+              </table>
+            </div>
+            <p class="footnote">
+              * Quy đổi hệ 4 &rarr; hệ 10 chỉ mang tính tham khảo vì mỗi mức điểm hệ 4 ứng với một khoảng điểm hệ 10.
+            </p>
+          </article>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Modal Bảng quy đổi điểm -->
+  <div class="modal-backdrop is-hidden" id="scaleModal" role="dialog" aria-modal="true" aria-labelledby="scaleModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="scaleModalTitle">Bảng quy đổi điểm tham khảo</h2>
+        <button type="button" class="btn btn-icon" id="btnCloseScale" aria-label="Đóng">&times;</button>
+      </div>
+      <p class="card-desc">Áp dụng thang điểm Việt Nam phổ biến (có thể đối chiếu lại với quy chế đào tạo của trường bạn).</p>
+      <div class="table-wrap modal-table-wrap">
+        <table class="data-table compact-table">
+          <thead>
+            <tr>
+              <th>Điểm chữ</th>
+              <th>Khoảng hệ 10</th>
+              <th>Điểm hệ 4.0</th>
+            </tr>
+          </thead>
+          <tbody id="scaleTbody"></tbody>
+        </table>
+      </div>
+      <div class="modal-sub">
+        <h3>Ngưỡng xếp loại tốt nghiệp hệ 4.0</h3>
+        <ul class="class-list" id="classList"></ul>
+      </div>
+    </div>
+  </div>
+
+  <script src="gpa-core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
