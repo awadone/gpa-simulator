@@ -108,6 +108,8 @@
         classifyDegree,
         calculateGpaFromCourses,
         suggestGradeMix,
+        parseScannedCoursesJson,
+        calculateMaintainGpa,
         simulateGraduation,
         buildTargetComparison,
         parseNumber,
@@ -288,6 +290,67 @@
           equal(byKey.good.status, 'feasible');
           equal(byKey.very_good.status, 'feasible');
           equal(byKey.excellent.status, 'impossible');
+        }],
+        ['parseScannedCoursesJson: đọc JSON sạch, markdown fence & lọc dòng lỗi', () => {
+          const clean = parseScannedCoursesJson('[{"name":"Cơ sở dữ liệu","credits":3},{"name":"Web","credits":"4"}]');
+          equal(clean.valid, true);
+          equal(clean.courses.length, 2);
+          equal(clean.courses[1].credits, 4);
+
+          const fenced = parseScannedCoursesJson('```json\n[{"tenMon":"AI","soTinChi":"2,5"},{"name":"","credits":3},{"name":"Lỗi","credits":0}]\n```');
+          equal(fenced.valid, true);
+          equal(fenced.courses.length, 1);
+          equal(fenced.courses[0].credits, 2.5);
+          equal(fenced.skippedCount, 2);
+
+          equal(parseScannedCoursesJson({ courses: [{ title: 'OS', credit: 3 }] }).valid, true);
+          equal(parseScannedCoursesJson('').valid, false);
+          equal(parseScannedCoursesJson('[]').valid, false);
+        }],
+        ['calculateMaintainGpa: tính điểm tối thiểu duy trì GPA trên bảng môn học', () => {
+          const exact = calculateMaintainGpa({
+            earnedCredits: 60,
+            currentGpa: 3.0,
+            targetGpa: 3.2,
+            courses: [
+              { name: 'Môn 1', credits: 6, expectedLetter: 'A' },
+              { name: 'Môn 2', credits: 3 },
+              { name: 'Môn 3', credits: 6 },
+            ],
+          });
+          equal(exact.status, 'feasible');
+          equal(exact.ungradedCredits, 9);
+          approx(exact.requiredRemainingGpaRaw, 4.0);
+          equal(exact.estimate10.suggestedLetter, 'A');
+
+          const impossible = calculateMaintainGpa({
+            earnedCredits: 60,
+            currentGpa: 3.0,
+            targetGpa: 3.3,
+            courses: [{ name: 'Môn 1', credits: 6, expectedLetter: 'A' }, { name: 'Môn 2', credits: 9 }],
+          });
+          equal(impossible.status, 'impossible');
+          equal(impossible.maxPossibleGpa, 3.2);
+
+          const achieved = calculateMaintainGpa({
+            earnedCredits: 60,
+            currentGpa: 3.5,
+            targetGpa: 2.5,
+            courses: [{ name: 'Môn 1', credits: 3 }],
+          });
+          equal(achieved.status, 'achieved');
+
+          const completed = calculateMaintainGpa({
+            earnedCredits: 10,
+            currentGpa: 3.0,
+            targetGpa: 3.2,
+            courses: [{ name: 'Môn 1', credits: 10, expectedLetter: 'B+' }],
+          });
+          equal(completed.status, 'completed');
+          equal(completed.isAchievable, true);
+          equal(completed.projectedGpa, 3.25);
+
+          equal(calculateMaintainGpa({ earnedCredits: 60, currentGpa: 3.0, targetGpa: 3.2, courses: [] }).status, 'empty');
         }],
       ];
 

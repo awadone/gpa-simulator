@@ -12,6 +12,8 @@ const {
   classifyDegree,
   calculateGpaFromCourses,
   suggestGradeMix,
+  parseScannedCoursesJson,
+  calculateMaintainGpa,
   simulateGraduation,
   buildTargetComparison,
   parseNumber,
@@ -329,4 +331,90 @@ test('buildTargetComparison: trả về đủ 4 mốc xếp loại chuẩn', () 
   assert.equal(byKey.good.status, 'feasible');
   assert.equal(byKey.very_good.status, 'feasible');
   assert.equal(byKey.excellent.status, 'impossible');
+});
+
+test('parseScannedCoursesJson: đọc JSON sạch, markdown fence, key thay thế và lọc dòng lỗi', () => {
+  const clean = parseScannedCoursesJson('[{"name":"Cơ sở dữ liệu","credits":3},{"name":"Lập trình Web","credits":"4"}]');
+  assert.equal(clean.valid, true);
+  assert.equal(clean.courses.length, 2);
+  assert.equal(clean.courses[0].name, 'Cơ sở dữ liệu');
+  assert.equal(clean.courses[0].credits, 3);
+  assert.equal(clean.courses[1].credits, 4);
+  assert.equal(clean.skippedCount, 0);
+
+  const fenced = parseScannedCoursesJson('```json\n[{"tenMon":"Trí tuệ nhân tạo","soTinChi":"2,5"},{"name":"","credits":3},{"name":"Sai TC","credits":0}]\n```');
+  assert.equal(fenced.valid, true);
+  assert.equal(fenced.courses.length, 1);
+  assert.equal(fenced.courses[0].name, 'Trí tuệ nhân tạo');
+  assert.equal(fenced.courses[0].credits, 2.5);
+  assert.equal(fenced.skippedCount, 2);
+
+  const wrapped = parseScannedCoursesJson({ courses: [{ title: 'Hệ điều hành', credit: 3 }] });
+  assert.equal(wrapped.valid, true);
+  assert.equal(wrapped.courses.length, 1);
+
+  assert.equal(parseScannedCoursesJson('').valid, false);
+  assert.equal(parseScannedCoursesJson('không phải json').valid, false);
+  assert.equal(parseScannedCoursesJson('[]').valid, false);
+});
+
+test('calculateMaintainGpa: tính đúng điểm tối thiểu để duy trì GPA mục tiêu trên bảng môn học', () => {
+  // Đã tích lũy 60 TC GPA 3.0 (180đ). Bảng có 15 TC (6 TC dự kiến A=4.0 -> 24đ; 9 TC chưa có điểm).
+  // Tổng mới = 75 TC. Mục tiêu 3.2 -> cần 240đ. Còn thiếu cho 9 TC = 240 - 204 = 36 -> 4.00/4.00
+  const exact = calculateMaintainGpa({
+    earnedCredits: 60,
+    currentGpa: 3.0,
+    targetGpa: 3.2,
+    courses: [
+      { name: 'Môn 1', credits: 6, expectedLetter: 'A' },
+      { name: 'Môn 2', credits: 3 },
+      { name: 'Môn 3', credits: 6 },
+    ],
+  });
+  assert.equal(exact.valid, true);
+  assert.equal(exact.status, 'feasible');
+  assert.equal(exact.ungradedCredits, 9);
+  assertApprox(exact.requiredRemainingGpaRaw, 4.0, 1e-6);
+  assert.equal(exact.estimate10.suggestedLetter, 'A');
+
+  // Mục tiêu 3.3 -> cần 247.5đ -> thiếu 43.5đ / 9 TC = 4.83 -> không thể đạt!
+  const impossible = calculateMaintainGpa({
+    earnedCredits: 60,
+    currentGpa: 3.0,
+    targetGpa: 3.3,
+    courses: [
+      { name: 'Môn 1', credits: 6, expectedLetter: 'A' },
+      { name: 'Môn 2', credits: 9 },
+    ],
+  });
+  assert.equal(impossible.status, 'impossible');
+  assert.equal(impossible.isAchievable, false);
+  assert.equal(impossible.maxPossibleGpa, 3.2);
+
+  // Đã đạt sẵn mục tiêu 2.5
+  const achieved = calculateMaintainGpa({
+    earnedCredits: 60,
+    currentGpa: 3.5,
+    targetGpa: 2.5,
+    courses: [{ name: 'Môn 1', credits: 3 }],
+  });
+  assert.equal(achieved.status, 'achieved');
+  assert.equal(achieved.isAchievable, true);
+
+  // Tất cả các môn đã có điểm dự kiến -> completed
+  const completed = calculateMaintainGpa({
+    earnedCredits: 10,
+    currentGpa: 3.0,
+    targetGpa: 3.2,
+    courses: [{ name: 'Môn 1', credits: 10, expectedLetter: 'B+' }], // (30+35)/20 = 3.25
+  });
+  assert.equal(completed.status, 'completed');
+  assert.equal(completed.isAchievable, true);
+  assert.equal(completed.projectedGpa, 3.25);
+
+  // Bảng rỗng
+  assert.equal(
+    calculateMaintainGpa({ earnedCredits: 60, currentGpa: 3.0, targetGpa: 3.2, courses: [] }).status,
+    'empty'
+  );
 });

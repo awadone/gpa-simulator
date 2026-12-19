@@ -174,30 +174,145 @@
 
           <div class="divider"></div>
 
+          <!-- Khu vực Scan / Chụp ảnh danh sách môn học bằng Gemini API -->
+          <div class="scan-panel" id="scanPanel">
+            <div class="scan-header">
+              <div>
+                <h3>Quét ảnh danh sách môn học (Gemini AI)</h3>
+                <p class="card-desc">Chụp thời khóa biểu hoặc bảng đăng ký học phần để tự động trích xuất tên môn &amp; số tín chỉ (<code>gemini-2.5-flash</code>).</p>
+              </div>
+              <span class="chip chip-primary">AI Vision</span>
+            </div>
+
+            <div class="api-key-row">
+              <div class="api-key-input-wrap">
+                <input
+                  type="password"
+                  id="geminiApiKey"
+                  placeholder="Nhập Gemini API Key của bạn (AIza...)"
+                  autocomplete="off"
+                  spellcheck="false"
+                  aria-label="Gemini API Key"
+                />
+                <button type="button" class="btn btn-ghost btn-sm" id="btnToggleApiKey">Hiện</button>
+              </div>
+              <label class="checkbox-inline" title="Chỉ lưu cục bộ trong localStorage trên trình duyệt của bạn">
+                <input type="checkbox" id="saveApiKeyCheckbox" />
+                <span>Lưu key trên trình duyệt</span>
+              </label>
+            </div>
+
+            <div class="scan-actions">
+              <input type="file" id="scanFileInput" accept="image/*" class="is-hidden" />
+              <input type="file" id="scanCameraInput" accept="image/*" capture="environment" class="is-hidden" />
+              <button type="button" class="btn btn-primary" id="btnUploadScan">
+                <span aria-hidden="true">&#128247;</span> Chụp / Tải ảnh môn học
+              </button>
+              <button type="button" class="btn btn-secondary" id="btnCameraScan">
+                Mở Camera
+              </button>
+              <select id="scanImportMode" class="scan-mode-select" aria-label="Chế độ nhập sau khi quét">
+                <option value="append">Thêm nối tiếp vào bảng</option>
+                <option value="replace">Thay thế danh sách hiện tại</option>
+              </select>
+            </div>
+
+            <div id="scanStatus" class="scan-status is-hidden" role="status" aria-live="polite">
+              <img id="scanPreviewImg" class="scan-preview is-hidden" alt="Ảnh danh sách môn học vừa chọn" />
+              <div class="scan-status-body">
+                <div id="scanStatusText" class="scan-status-text"></div>
+                <div id="scanStatusSub" class="scan-status-sub"></div>
+              </div>
+            </div>
+            <p class="footnote">API Key được gửi trực tiếp từ trình duyệt tới Gemini API (không lưu trên máy chủ nào khác).</p>
+          </div>
+
+          <div class="divider"></div>
+
+          <!-- Khu vực chỉnh sửa trực tiếp & tính điểm duy trì GPA -->
           <div class="sub-header">
             <div>
-              <h3>Danh sách môn học kỳ tới / kỳ cuối</h3>
-              <p class="card-desc">Không bắt buộc. Bạn có thể chọn thêm <em>Điểm dự kiến</em> để thử kịch bản What-if.</p>
+              <h3>Danh sách môn học kỳ tới / kỳ cuối &amp; Duy trì GPA</h3>
+              <p class="card-desc">Bấm trực tiếp vào ô để sửa Tên môn, Số tín chỉ hoặc Điểm dự kiến. Mọi thay đổi được tính lại ngay.</p>
             </div>
-            <button type="button" class="btn btn-secondary btn-sm" id="btnAddPlanned">+ Thêm môn dự kiến</button>
+            <div class="sub-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnAddPlanned">+ Thêm môn</button>
+              <button type="button" class="btn btn-ghost btn-sm btn-danger-text" id="btnClearPlanned">Xóa hết</button>
+            </div>
+          </div>
+
+          <!-- Thanh nhập GPA hiện tại, TC đã tích lũy, GPA mục tiêu cần duy trì -->
+          <div class="maintain-inputs-bar">
+            <label class="field">
+              <span>GPA tích lũy hiện tại</span>
+              <input
+                type="number"
+                id="maintainCurrentGpa"
+                min="0"
+                max="4"
+                step="0.01"
+                inputmode="decimal"
+                placeholder="VD: 3.05"
+              />
+            </label>
+            <label class="field">
+              <span>Tổng tín chỉ đã tích lũy</span>
+              <input
+                type="number"
+                id="maintainEarnedCredits"
+                min="0"
+                max="300"
+                step="0.5"
+                inputmode="decimal"
+                placeholder="VD: 90"
+              />
+            </label>
+            <label class="field">
+              <span>GPA mục tiêu cần duy trì</span>
+              <input
+                type="number"
+                id="maintainTargetGpa"
+                min="0"
+                max="4"
+                step="0.01"
+                inputmode="decimal"
+                placeholder="VD: 3.20"
+              />
+            </label>
+          </div>
+          <p id="maintainSyncNote" class="inline-note is-hidden"></p>
+
+          <!-- Banner kết quả tính điểm duy trì GPA ngay trên bảng -->
+          <div id="maintainResultBanner" class="maintain-banner is-hidden" role="status" aria-live="polite">
+            <div class="maintain-banner-main">
+              <div>
+                <div class="maintain-banner-title" id="maintainBannerTitle">Điểm cần đạt cho các môn còn lại để duy trì GPA</div>
+                <div class="maintain-banner-desc" id="maintainBannerDesc"></div>
+              </div>
+              <div class="maintain-banner-metric">
+                <strong id="maintainBannerValue">&mdash;</strong>
+                <span id="maintainBannerLetter"></span>
+              </div>
+            </div>
+            <div class="maintain-banner-extra is-hidden" id="maintainBannerExtra"></div>
           </div>
 
           <div class="planned-meta" id="plannedMeta"></div>
 
           <div class="table-wrap">
-            <table class="data-table" id="plannedTable">
+            <table class="data-table editable-table" id="plannedTable">
               <thead>
                 <tr>
                   <th class="col-name">Tên môn học</th>
-                  <th class="col-tc">TC</th>
-                  <th class="col-expected">Điểm dự kiến (tùy chọn)</th>
+                  <th class="col-tc">Số TC</th>
+                  <th class="col-expected">Điểm dự kiến</th>
                   <th class="col-act" aria-label="Xóa"></th>
                 </tr>
               </thead>
               <tbody id="plannedTbody"></tbody>
             </table>
           </div>
-          <p id="plannedEmptyHint" class="empty-hint">Chưa có môn kỳ cuối nào. Hệ thống sẽ tính dựa trên tổng số tín chỉ còn lại.</p>
+          <p id="plannedEmptyHint" class="empty-hint">Chưa có môn kỳ cuối nào. Hãy nhấn <strong>Chụp / Tải ảnh môn học</strong> hoặc <strong>+ Thêm môn</strong>.</p>
         </article>
       </section>
 

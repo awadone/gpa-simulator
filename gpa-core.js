@@ -539,6 +539,236 @@
   }
 
   /**
+   * Chuẩn hóa và kiểm tra JSON danh sách môn học trả về từ Gemini API
+   * Hỗ trợ mảng [{ name, credits }] hoặc object { courses: [{ name, credits }] }
+   * và tự loại bỏ markdown code fence nếu có.
+   */
+  function parseScannedCoursesJson(rawInput) {
+    let data = rawInput;
+    if (typeof rawInput === 'string') {
+      let cleaned = rawInput.trim();
+      if (!cleaned) {
+        return { valid: false, error: 'Phản hồi từ AI trống, không tìm thấy môn học.', courses: [], skippedCount: 0 };
+      }
+      // Loại bỏ ```json ... ``` nếu model trả kèm markdown
+      const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+      if (fenceMatch) {
+        cleaned = fenceMatch[1].trim();
+      }
+      try {
+        data = JSON.parse(cleaned);
+      } catch {
+        // Thử trích xuất mảng JSON đầu tiên trong chuỗi văn bản
+        const arrayMatch = cleaned.match(/\[[\s\S]*\]/);
+        const objMatch = cleaned.match(/\{[\s\S]*\}/);
+        const candidate = arrayMatch ? arrayMatch[0] : (objMatch ? objMatch[0] : '');
+        if (!candidate) {
+          return { valid: false, error: 'Không thể đọc dữ liệu JSON từ phản hồi của Gemini.', courses: [], skippedCount: 0 };
+        }
+        try {
+          data = JSON.parse(candidate);
+        } catch {
+          return { valid: false, error: 'Dữ liệu JSON từ Gemini không hợp lệ.', courses: [], skippedCount: 0 };
+        }
+      }
+    }
+
+    const list = Array.isArray(data)
+      ? data
+      : (data && Array.isArray(data.courses)
+        ? data.courses
+        : (data && Array.isArray(data.subjects) ? data.subjects : null));
+
+    if (!list) {
+      return {
+        valid: false,
+        error: 'Cấu trúc JSON phải là danh sách môn học gồm tên môn và số tín chỉ.',
+        courses: [],
+        skippedCount: 0,
+      };
+    }
+
+    const courses = [];
+    let skippedCount = 0;
+
+    for (const item of list) {
+      if (!item || typeof item !== 'object') {
+        skippedCount += 1;
+        continue;
+      }
+      const rawName = item.name ?? item.tenMon ?? item.ten_mon ?? item.courseName ?? item.subject ?? item.title ?? '';
+      const name = String(rawName).trim();
+      const rawCredits = item.credits ?? item.soTinChi ?? item.so_tin_chi ?? item.tinChi ?? item.credit ?? item.tc;
+      const credits = parseNumber(rawCredits);
+
+      if (!name || credits === null || credits <= 0 || credits > 30) {
+        skippedCount += 1;
+        continue;
+      }
+      courses.push({
+        name,
+        credits: round(credits, 2),
+      });
+    }
+
+    if (courses.length === 0) {
+      return {
+        valid: false,
+        error: 'Không tìm thấy môn học hợp lệ nào (có đủ tên môn và số tín chỉ > 0) trong ảnh.',
+        courses: [],
+        skippedCount,
+      };
+    }
+
+    return {
+      valid: true,
+      error: null,
+      courses,
+      skippedCount,
+    };
+  }
+
+  /**
+   * Tính điểm trung bình tối thiểu cần đạt cho các môn CÒN LẠI (chưa có điểm dự kiến)
+   * ngay trong bảng môn học để duy trì GPA mục tiêu sau khi hoàn thành bảng này.
+   */
+  function calculateMaintainGpa(input) {
+    const earnedCredits = parseNumber(input ? input.earnedCredits : null);
+    const targetGpa = parseNumber(input ? input.targetGpa : null);
+    const rawCurrentGpa = input && input.currentGpa !== undefined && input.currentGpa !== '' && input.currentGpa !== null
+      ? parseNumber(input.currentGpa)
+      : (earnedCredits === 0 ? 0 : null);
+    const courses = Array.isArray(input && input.courses) ? input.courses : [];
+
+    if (earnedCredits === null || earnedCredits < 0) {
+      return { valid: false, error: 'Tổng tín chỉ đã tích lũy phải là số không âm.' };
+    }
+    if (rawCurrentGpa === null || rawCurrentGpa < 0 || rawCurrentGpa > 4) {
+      return { valid: false, error: 'GPA tích lũy hiện tại phải nằm trong khoảng 0.00 – 4.00.' };
+    }
+    if (targetGpa === null || targetGpa < 0 || targetGpa > 4) {
+      return { valid: false, error: 'GPA mục tiêu cần duy trì phải nằm trong khoảng 0.00 – 4.00.' };
+    }
+
+    const currentGpa = earnedCredits === 0 ? 0 : rawCurrentGpa;
+    const currentPoints = earnedCredits * currentGpa;
+
+    let gradedCredits = 0;
+    let gradedPoints = 0;
+    let ungradedCredits = 0;
+    let invalidCourses = 0;
+
+    const courseResults = courses.map((c) => {
+      const resolved = resolvePlannedCourse(c);
+      if (!resolved.valid) {
+        invalidCourses += 1;
+        return resolved;
+      }
+      if (resolved.hasGrade) {
+        gradedCredits += resolved.credits;
+        gradedPoints += resolved.credits * resolved.gpa4;
+      } else {
+        ungradedCredits += resolved.credits;
+      }
+      return resolved;
+    });
+
+    const totalPlannedCredits = gradedCredits + ungradedCredits;
+    const newTotalCredits = earnedCredits + totalPlannedCredits;
+    const pointsAfterGraded = currentPoints + gradedPoints;
+    const creditsAfterGraded = earnedCredits + gradedCredits;
+    const projectedAfterGradedGpaRaw = creditsAfterGraded > 0 ? pointsAfterGraded / creditsAfterGraded : 0;
+
+    if (totalPlannedCredits <= EPSILON) {
+      return {
+        valid: true,
+        error: null,
+        status: 'empty',
+        isAchievable: currentGpa + EPSILON >= targetGpa,
+        earnedCredits: round(earnedCredits, 2),
+        currentGpa: round(currentGpa, 2),
+        targetGpa: round(targetGpa, 2),
+        totalPlannedCredits: 0,
+        gradedCredits: 0,
+        ungradedCredits: 0,
+        newTotalCredits: round(earnedCredits, 2),
+        invalidCourses,
+        requiredRemainingGpa: null,
+        requiredRemainingGpaRaw: null,
+        projectedGpa: round(currentGpa, 2),
+        projectedAfterGradedGpa: round(currentGpa, 2),
+        maxPossibleGpa: round(currentGpa, 2),
+        shortfall: 0,
+        estimate10: null,
+        gradeMix: null,
+        courseResults,
+      };
+    }
+
+    if (ungradedCredits <= EPSILON) {
+      const finalRaw = newTotalCredits > 0 ? pointsAfterGraded / newTotalCredits : 0;
+      const isAchievable = finalRaw + EPSILON >= targetGpa;
+      return {
+        valid: true,
+        error: null,
+        status: 'completed',
+        isAchievable,
+        earnedCredits: round(earnedCredits, 2),
+        currentGpa: round(currentGpa, 2),
+        targetGpa: round(targetGpa, 2),
+        totalPlannedCredits: round(totalPlannedCredits, 2),
+        gradedCredits: round(gradedCredits, 2),
+        ungradedCredits: 0,
+        newTotalCredits: round(newTotalCredits, 2),
+        invalidCourses,
+        requiredRemainingGpa: null,
+        requiredRemainingGpaRaw: null,
+        projectedGpa: round(finalRaw, 2),
+        projectedGpaRaw: finalRaw,
+        projectedClassification: classifyDegree(finalRaw),
+        projectedAfterGradedGpa: round(finalRaw, 2),
+        maxPossibleGpa: round(finalRaw, 2),
+        shortfall: isAchievable ? 0 : round(targetGpa - finalRaw, 2),
+        estimate10: null,
+        gradeMix: null,
+        courseResults,
+      };
+    }
+
+    const neededTotalPoints = targetGpa * newTotalCredits;
+    const req = evaluateRequirement(neededTotalPoints, pointsAfterGraded, ungradedCredits);
+    const maxPossibleRaw = (pointsAfterGraded + ungradedCredits * 4.0) / newTotalCredits;
+    const minPassRaw = (pointsAfterGraded + ungradedCredits * 1.0) / newTotalCredits;
+
+    return {
+      valid: true,
+      error: null,
+      status: req.status,
+      isAchievable: req.isAchievable,
+      earnedCredits: round(earnedCredits, 2),
+      currentGpa: round(currentGpa, 2),
+      targetGpa: round(targetGpa, 2),
+      totalPlannedCredits: round(totalPlannedCredits, 2),
+      gradedCredits: round(gradedCredits, 2),
+      ungradedCredits: round(ungradedCredits, 2),
+      newTotalCredits: round(newTotalCredits, 2),
+      invalidCourses,
+      requiredRemainingGpa: req.requiredRounded,
+      requiredRemainingGpaRaw: req.requiredRaw,
+      projectedGpa: round(projectedAfterGradedGpaRaw, 2),
+      projectedAfterGradedGpa: round(projectedAfterGradedGpaRaw, 2),
+      projectedClassification: classifyDegree(projectedAfterGradedGpaRaw),
+      maxPossibleGpa: round(maxPossibleRaw, 2),
+      maxPossibleClassification: classifyDegree(maxPossibleRaw),
+      minPassGpa: round(minPassRaw, 2),
+      shortfall: req.status === 'impossible' ? round(targetGpa - maxPossibleRaw, 2) : 0,
+      estimate10: req.estimate10,
+      gradeMix: req.gradeMix,
+      courseResults,
+    };
+  }
+
+  /**
    * Mô phỏng điểm tốt nghiệp hệ 4.0
    */
   function simulateGraduation(input) {
@@ -800,6 +1030,8 @@
     resolveCourseGrade,
     calculateGpaFromCourses,
     suggestGradeMix,
+    parseScannedCoursesJson,
+    calculateMaintainGpa,
     simulateGraduation,
     buildTargetComparison,
   };

@@ -4,6 +4,8 @@
   const Core = window.GpaCore;
   const STORAGE_KEY = 'gpa_simulator_state_v1';
   const THEME_KEY = 'gpa_simulator_theme';
+  const API_KEY_STORAGE = 'gpa_simulator_gemini_key';
+  const GEMINI_MODEL = 'gemini-2.5-flash';
 
   let idCounter = 1;
   function nextId(prefix) {
@@ -120,6 +122,31 @@
     plannedTbody: document.getElementById('plannedTbody'),
     plannedEmptyHint: document.getElementById('plannedEmptyHint'),
     btnAddPlanned: document.getElementById('btnAddPlanned'),
+    btnClearPlanned: document.getElementById('btnClearPlanned'),
+
+    geminiApiKey: document.getElementById('geminiApiKey'),
+    btnToggleApiKey: document.getElementById('btnToggleApiKey'),
+    saveApiKeyCheckbox: document.getElementById('saveApiKeyCheckbox'),
+    scanFileInput: document.getElementById('scanFileInput'),
+    scanCameraInput: document.getElementById('scanCameraInput'),
+    btnUploadScan: document.getElementById('btnUploadScan'),
+    btnCameraScan: document.getElementById('btnCameraScan'),
+    scanImportMode: document.getElementById('scanImportMode'),
+    scanStatus: document.getElementById('scanStatus'),
+    scanPreviewImg: document.getElementById('scanPreviewImg'),
+    scanStatusText: document.getElementById('scanStatusText'),
+    scanStatusSub: document.getElementById('scanStatusSub'),
+
+    maintainCurrentGpa: document.getElementById('maintainCurrentGpa'),
+    maintainEarnedCredits: document.getElementById('maintainEarnedCredits'),
+    maintainTargetGpa: document.getElementById('maintainTargetGpa'),
+    maintainSyncNote: document.getElementById('maintainSyncNote'),
+    maintainResultBanner: document.getElementById('maintainResultBanner'),
+    maintainBannerTitle: document.getElementById('maintainBannerTitle'),
+    maintainBannerDesc: document.getElementById('maintainBannerDesc'),
+    maintainBannerValue: document.getElementById('maintainBannerValue'),
+    maintainBannerLetter: document.getElementById('maintainBannerLetter'),
+    maintainBannerExtra: document.getElementById('maintainBannerExtra'),
 
     validationAlert: document.getElementById('validationAlert'),
     resultHero: document.getElementById('resultHero'),
@@ -344,10 +371,354 @@
     el.quickGpa.value = state.quickGpa;
     el.totalProgramCredits.value = state.totalProgramCredits;
     el.targetGpa.value = state.targetGpa;
+    el.maintainTargetGpa.value = state.targetGpa;
+    if (state.mode === 'quick') {
+      el.maintainEarnedCredits.value = state.quickCredits;
+      el.maintainCurrentGpa.value = state.quickGpa;
+    }
     syncModeTabs();
     syncTargetPresetActive();
     renderCoursesTable();
     renderPlannedTable();
+  }
+
+  function initApiKey() {
+    try {
+      const savedKey = localStorage.getItem(API_KEY_STORAGE);
+      if (savedKey) {
+        el.geminiApiKey.value = savedKey;
+        el.saveApiKeyCheckbox.checked = true;
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+
+  function persistApiKeyIfEnabled() {
+    try {
+      if (el.saveApiKeyCheckbox.checked) {
+        const key = el.geminiApiKey.value.trim();
+        if (key) {
+          localStorage.setItem(API_KEY_STORAGE, key);
+        } else {
+          localStorage.removeItem(API_KEY_STORAGE);
+        }
+      } else {
+        localStorage.removeItem(API_KEY_STORAGE);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  function setScanStatus(type, title, subtitle, previewUrl) {
+    el.scanStatus.className = `scan-status is-${type}`;
+    el.scanStatus.classList.remove('is-hidden');
+
+    if (previewUrl) {
+      el.scanPreviewImg.src = previewUrl;
+      el.scanPreviewImg.classList.remove('is-hidden');
+    } else if (type !== 'loading') {
+      el.scanPreviewImg.classList.add('is-hidden');
+    }
+
+    el.scanStatusText.innerHTML = type === 'loading'
+      ? `<span class="spinner" aria-hidden="true"></span><span>${escapeHtml(title)}</span>`
+      : escapeHtml(title);
+    el.scanStatusSub.textContent = subtitle || '';
+  }
+
+  function setScanBusy(isBusy) {
+    el.btnUploadScan.disabled = isBusy;
+    el.btnCameraScan.disabled = isBusy;
+    el.scanFileInput.disabled = isBusy;
+    el.scanCameraInput.disabled = isBusy;
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error('Không thể đọc file ảnh đã chọn.'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function loadImageElement(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('File ảnh không hợp lệ hoặc không được trình duyệt hỗ trợ.'));
+      img.src = src;
+    });
+  }
+
+  /**
+   * Đọc và nén nhẹ ảnh (tối đa cạnh 1800px) trước khi gửi lên Gemini API
+   * giúp ảnh chụp từ camera điện thoại tải lên nhanh và ổn định.
+   */
+  async function prepareImageForGemini(file) {
+    const dataUrl = await readFileAsDataUrl(file);
+    const MAX_DIM = 1800;
+
+    try {
+      const img = await loadImageElement(dataUrl);
+      const needsResize = img.width > MAX_DIM || img.height > MAX_DIM || file.size > 2.5 * 1024 * 1024;
+      if (!needsResize && /^image\/(jpeg|png|webp)$/i.test(file.type)) {
+        const base64 = dataUrl.split(',')[1];
+        return { mimeType: file.type, base64, previewUrl: dataUrl };
+      }
+
+      const scale = Math.min(1, MAX_DIM / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      const jpegUrl = canvas.toDataURL('image/jpeg', 0.86);
+      return {
+        mimeType: 'image/jpeg',
+        base64: jpegUrl.split(',')[1],
+        previewUrl: jpegUrl,
+      };
+    } catch {
+      const fallbackBase64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+      if (!fallbackBase64) throw new Error('Không thể mã hóa ảnh để gửi lên Gemini.');
+      return {
+        mimeType: file.type || 'image/jpeg',
+        base64: fallbackBase64,
+        previewUrl: dataUrl,
+      };
+    }
+  }
+
+  async function scanCoursesWithGemini(file) {
+    if (!file) return;
+    const apiKey = el.geminiApiKey.value.trim();
+    if (!apiKey) {
+      setScanStatus(
+        'error',
+        'Vui lòng nhập Gemini API Key trước khi quét ảnh.',
+        'Bạn có thể lấy API Key tại Google AI Studio rồi dán vào ô ở trên.',
+        null
+      );
+      el.geminiApiKey.focus();
+      return;
+    }
+
+    if (!file.type.startsWith('image/')) {
+      setScanStatus('error', 'Vui lòng chọn đúng file hình ảnh (JPG, PNG, WebP...).', '', null);
+      return;
+    }
+
+    persistApiKeyIfEnabled();
+    setScanBusy(true);
+
+    let previewUrl = null;
+    try {
+      setScanStatus('loading', 'Đang chuẩn bị ảnh...', file.name, null);
+      const prepared = await prepareImageForGemini(file);
+      previewUrl = prepared.previewUrl;
+
+      setScanStatus(
+        'loading',
+        `Đang phân tích ảnh bằng ${GEMINI_MODEL}...`,
+        'Đang trích xuất tên môn học và số tín chỉ dạng JSON.',
+        previewUrl
+      );
+
+      const prompt = [
+        'Hãy đọc hình ảnh thời khóa biểu hoặc bảng đăng ký học phần đại học này.',
+        'Trích xuất danh sách TẤT CẢ các môn học khác nhau kèm số tín chỉ tương ứng.',
+        'Chỉ trả về mảng JSON theo đúng cấu trúc: [{"name": "Tên môn học", "credits": 3}].',
+        'Lưu ý:',
+        '- Loại bỏ mã lớp, phòng học, lịch học, tên giảng viên khỏi tên môn học.',
+        '- Nếu một môn xuất hiện nhiều buổi (lý thuyết/thực hành) với cùng tên trong thời khóa biểu, chỉ gộp thành 1 dòng với đúng số tín chỉ của môn.',
+        '- credits phải là số dương (ví dụ 1, 2, 3, 4 hoặc 2.5). Nếu không thấy rõ số tín chỉ của 1 dòng, hãy suy luận chính xác nếu có cột TC/Số TC/Credits, còn không thì bỏ qua dòng đó.',
+        '- Không thêm giải thích hay văn bản ngoài JSON.',
+      ].join('\n');
+
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: prompt },
+                {
+                  inline_data: {
+                    mime_type: prepared.mimeType,
+                    data: prepared.base64,
+                  },
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  name: { type: 'STRING' },
+                  credits: { type: 'NUMBER' },
+                },
+                required: ['name', 'credits'],
+              },
+            },
+          },
+        }),
+      });
+
+      if (!response.ok) {
+        let detail = '';
+        try {
+          const errJson = await response.json();
+          detail = errJson && errJson.error && errJson.error.message ? errJson.error.message : '';
+        } catch {
+          // Ignore non-JSON error body
+        }
+        if (response.status === 400 || response.status === 403) {
+          throw new Error(detail || 'API Key không hợp lệ hoặc không có quyền truy cập Gemini API.');
+        }
+        if (response.status === 429) {
+          throw new Error('Đã vượt quá hạn mức gọi API (HTTP 429). Vui lòng thử lại sau ít phút.');
+        }
+        throw new Error(detail || `Lỗi từ Gemini API (HTTP ${response.status}).`);
+      }
+
+      const data = await response.json();
+      const parts = data && data.candidates && data.candidates[0] && data.candidates[0].content
+        ? data.candidates[0].content.parts
+        : null;
+      const rawText = Array.isArray(parts)
+        ? parts.map((p) => (typeof p.text === 'string' ? p.text : '')).join('\n').trim()
+        : '';
+
+      const parsed = Core.parseScannedCoursesJson(rawText);
+      if (!parsed.valid) {
+        throw new Error(parsed.error);
+      }
+
+      const importedRows = parsed.courses.map((c) => ({
+        id: nextId('p'),
+        name: c.name,
+        credits: String(c.credits),
+        expectedLetter: '',
+      }));
+
+      if (el.scanImportMode.value === 'replace') {
+        state.plannedCourses = importedRows;
+      } else {
+        state.plannedCourses = state.plannedCourses.concat(importedRows);
+      }
+
+      const addedCredits = parsed.courses.reduce((sum, c) => sum + c.credits, 0);
+      const skipNote = parsed.skippedCount > 0 ? ` (đã bỏ qua ${parsed.skippedCount} dòng không hợp lệ)` : '';
+      const modeNote = el.scanImportMode.value === 'replace' ? 'Đã thay thế danh sách bằng' : 'Đã thêm';
+
+      renderPlannedTable();
+      updateAll();
+
+      setScanStatus(
+        'success',
+        `${modeNote} ${parsed.courses.length} môn học (${formatCredits(addedCredits)} TC) vào bảng!`,
+        `Bạn có thể bấm trực tiếp vào bảng bên dưới để chỉnh sửa tên môn, số TC hoặc điểm dự kiến${skipNote}.`,
+        previewUrl
+      );
+    } catch (err) {
+      const msg = err && err.message ? err.message : 'Không thể quét ảnh môn học.';
+      const friendly = /Failed to fetch|NetworkError/i.test(msg)
+        ? 'Không thể kết nối tới Gemini API. Hãy kiểm tra kết nối mạng hoặc trình chặn quảng cáo.'
+        : msg;
+      setScanStatus('error', 'Quét ảnh không thành công', friendly, previewUrl);
+    } finally {
+      setScanBusy(false);
+      el.scanFileInput.value = '';
+      el.scanCameraInput.value = '';
+    }
+  }
+
+  function renderMaintainBanner(earnedCredits, currentGpa, targetGpa) {
+    const res = Core.calculateMaintainGpa({
+      earnedCredits,
+      currentGpa,
+      targetGpa,
+      courses: state.plannedCourses,
+    });
+
+    el.maintainResultBanner.classList.remove('is-hidden', 'state-feasible', 'state-achieved', 'state-impossible');
+    el.maintainBannerExtra.classList.add('is-hidden');
+
+    if (!res.valid) {
+      el.maintainBannerTitle.textContent = 'Chưa thể tính điểm duy trì GPA';
+      el.maintainBannerDesc.textContent = res.error;
+      el.maintainBannerValue.textContent = '—';
+      el.maintainBannerLetter.textContent = '';
+      return;
+    }
+
+    if (res.status === 'empty') {
+      el.maintainBannerTitle.textContent = 'Chưa có môn học trong bảng';
+      el.maintainBannerDesc.textContent = 'Hãy quét ảnh thời khóa biểu hoặc thêm môn thủ công để tính điểm cần đạt.';
+      el.maintainBannerValue.textContent = '—';
+      el.maintainBannerLetter.textContent = '';
+      return;
+    }
+
+    if (res.status === 'completed') {
+      el.maintainResultBanner.classList.add(res.isAchievable ? 'state-achieved' : 'state-impossible');
+      el.maintainBannerTitle.textContent = res.isAchievable
+        ? `Đạt mục tiêu duy trì GPA ${formatGpa(res.targetGpa)}!`
+        : `Chưa đạt mục tiêu duy trì GPA ${formatGpa(res.targetGpa)}`;
+      el.maintainBannerDesc.textContent = res.isAchievable
+        ? `Sau ${formatCredits(res.totalPlannedCredits)} TC dự kiến (tổng ${formatCredits(res.newTotalCredits)} TC), GPA dự kiến của bạn là ${formatGpa(res.projectedGpa)} (${res.projectedClassification.label}).`
+        : `Với điểm dự kiến hiện tại, GPA sau kỳ này là ${formatGpa(res.projectedGpa)} — thấp hơn mục tiêu ${formatGpa(res.shortfall)} điểm.`;
+      el.maintainBannerValue.textContent = formatGpa(res.projectedGpa);
+      el.maintainBannerLetter.textContent = res.projectedClassification.label;
+      return;
+    }
+
+    if (res.status === 'achieved') {
+      el.maintainResultBanner.classList.add('state-achieved');
+      el.maintainBannerTitle.textContent = `Đã đủ duy trì GPA ${formatGpa(res.targetGpa)}`;
+      el.maintainBannerDesc.textContent = `Với ${formatCredits(res.ungradedCredits)} TC chưa có điểm còn lại, bạn chỉ cần qua môn tối thiểu D (1.0). Nếu đạt đều D, GPA sau kỳ vẫn là ${formatGpa(res.minPassGpa)}.`;
+      el.maintainBannerValue.textContent = '≥ 1.00';
+      el.maintainBannerLetter.textContent = 'Tối thiểu chữ D';
+      return;
+    }
+
+    if (res.status === 'feasible') {
+      el.maintainResultBanner.classList.add('state-feasible');
+      const letter = res.estimate10 ? res.estimate10.suggestedLetter : '';
+      const letterGpa = res.estimate10 ? res.estimate10.suggestedLetterGpa4.toFixed(1) : '';
+      const range10 = res.estimate10 ? res.estimate10.rangeLabel : '';
+
+      el.maintainBannerTitle.textContent = `Điểm TB tối thiểu cho ${formatCredits(res.ungradedCredits)} TC còn lại`;
+      el.maintainBannerDesc.textContent = `Để đạt/duy trì GPA ${formatGpa(res.targetGpa)} sau tổng ${formatCredits(res.newTotalCredits)} TC (quy đổi tham khảo hệ 10: ${range10}).`;
+      el.maintainBannerValue.textContent = formatGpa(res.requiredRemainingGpa);
+      el.maintainBannerLetter.textContent = letter ? `≈ chữ ${letter} (${letterGpa})` : '';
+
+      if (res.gradeMix) {
+        el.maintainBannerExtra.classList.remove('is-hidden');
+        el.maintainBannerExtra.innerHTML = `<strong>Gợi ý phân bổ:</strong> ${escapeHtml(res.gradeMix.description)}`;
+      }
+      return;
+    }
+
+    // impossible
+    el.maintainResultBanner.classList.add('state-impossible');
+    el.maintainBannerTitle.textContent = `Cảnh báo: Không thể duy trì GPA ${formatGpa(res.targetGpa)} trong danh sách môn này`;
+    el.maintainBannerDesc.textContent = `Dù đạt A (4.0) cho cả ${formatCredits(res.ungradedCredits)} TC còn lại, GPA tối đa sau kỳ này chỉ là ${formatGpa(res.maxPossibleGpa)} (thiếu ${formatGpa(res.shortfall)} điểm).`;
+    el.maintainBannerValue.textContent = `>${formatGpa(4)}`;
+    el.maintainBannerLetter.textContent = `Tối đa ${formatGpa(res.maxPossibleGpa)}`;
   }
 
   function statusLabel(status, isAchievable) {
@@ -520,10 +891,37 @@
     if (state.mode === 'detailed') {
       earnedCredits = detailRes.earnedCredits;
       currentGpa = detailRes.rawGpa;
+      el.maintainEarnedCredits.value = formatCredits(detailRes.earnedCredits);
+      el.maintainCurrentGpa.value = formatGpa(detailRes.gpa);
+      el.maintainSyncNote.classList.remove('is-hidden');
+      el.maintainSyncNote.textContent = 'Đang đồng bộ từ tab "Theo môn học" ở mục 1. Nếu bạn sửa trực tiếp 2 ô này, hệ thống sẽ chuyển sang chế độ Nhập nhanh.';
     } else {
       earnedCredits = state.quickCredits;
       currentGpa = state.quickGpa;
+      el.maintainSyncNote.classList.add('is-hidden');
+      if (document.activeElement !== el.maintainEarnedCredits) {
+        el.maintainEarnedCredits.value = state.quickCredits;
+      }
+      if (document.activeElement !== el.maintainCurrentGpa) {
+        el.maintainCurrentGpa.value = state.quickGpa;
+      }
+      if (document.activeElement !== el.quickCredits) {
+        el.quickCredits.value = state.quickCredits;
+      }
+      if (document.activeElement !== el.quickGpa) {
+        el.quickGpa.value = state.quickGpa;
+      }
     }
+
+    if (document.activeElement !== el.maintainTargetGpa) {
+      el.maintainTargetGpa.value = state.targetGpa;
+    }
+    if (document.activeElement !== el.targetGpa) {
+      el.targetGpa.value = state.targetGpa;
+    }
+
+    // Luôn cập nhật kết quả duy trì GPA ngay trên bảng môn học
+    renderMaintainBanner(earnedCredits, currentGpa, state.targetGpa);
 
     const sim = Core.simulateGraduation({
       earnedCredits,
@@ -769,7 +1167,55 @@
       updateAll();
     });
 
-    // Add Planned Course
+    // Maintain GPA inputs above table (đồng bộ 2 chiều với mục 1 & 2)
+    el.maintainCurrentGpa.addEventListener('input', () => {
+      if (state.mode === 'detailed') {
+        state.mode = 'quick';
+        state.quickCredits = el.maintainEarnedCredits.value;
+        syncModeTabs();
+      }
+      state.quickGpa = el.maintainCurrentGpa.value;
+      updateAll();
+    });
+    el.maintainEarnedCredits.addEventListener('input', () => {
+      if (state.mode === 'detailed') {
+        state.mode = 'quick';
+        state.quickGpa = el.maintainCurrentGpa.value;
+        syncModeTabs();
+      }
+      state.quickCredits = el.maintainEarnedCredits.value;
+      updateAll();
+    });
+    el.maintainTargetGpa.addEventListener('input', () => {
+      state.targetGpa = el.maintainTargetGpa.value;
+      updateAll();
+    });
+
+    // Gemini API Key & Scan Image
+    el.btnToggleApiKey.addEventListener('click', () => {
+      const isHidden = el.geminiApiKey.type === 'password';
+      el.geminiApiKey.type = isHidden ? 'text' : 'password';
+      el.btnToggleApiKey.textContent = isHidden ? 'Ẩn' : 'Hiện';
+    });
+    el.geminiApiKey.addEventListener('input', persistApiKeyIfEnabled);
+    el.saveApiKeyCheckbox.addEventListener('change', persistApiKeyIfEnabled);
+
+    el.btnUploadScan.addEventListener('click', () => {
+      el.scanFileInput.click();
+    });
+    el.btnCameraScan.addEventListener('click', () => {
+      el.scanCameraInput.click();
+    });
+    el.scanFileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) scanCoursesWithGemini(file);
+    });
+    el.scanCameraInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) scanCoursesWithGemini(file);
+    });
+
+    // Add / Clear Planned Course
     el.btnAddPlanned.addEventListener('click', () => {
       state.plannedCourses.push({
         id: nextId('p'),
@@ -781,6 +1227,13 @@
       updateAll();
       const lastInput = el.plannedTbody.querySelector('tr:last-child input[data-field="name"]');
       if (lastInput) lastInput.focus();
+    });
+
+    el.btnClearPlanned.addEventListener('click', () => {
+      if (state.plannedCourses.length === 0) return;
+      state.plannedCourses = [];
+      renderPlannedTable();
+      updateAll();
     });
 
     el.plannedTbody.addEventListener('input', (e) => {
@@ -857,6 +1310,7 @@
 
   // Init
   initTheme();
+  initApiKey();
   populateScaleModal();
   syncInputsFromState();
   bindEvents();
