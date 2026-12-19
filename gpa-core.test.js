@@ -12,7 +12,7 @@ const {
   classifyDegree,
   calculateGpaFromCourses,
   suggestGradeMix,
-  parseScannedCoursesJson,
+  buildGpaTrajectory,
   calculateMaintainGpa,
   simulateGraduation,
   buildTargetComparison,
@@ -333,29 +333,38 @@ test('buildTargetComparison: trả về đủ 4 mốc xếp loại chuẩn', () 
   assert.equal(byKey.excellent.status, 'impossible');
 });
 
-test('parseScannedCoursesJson: đọc JSON sạch, markdown fence, key thay thế và lọc dòng lỗi', () => {
-  const clean = parseScannedCoursesJson('[{"name":"Cơ sở dữ liệu","credits":3},{"name":"Lập trình Web","credits":"4"}]');
-  assert.equal(clean.valid, true);
-  assert.equal(clean.courses.length, 2);
-  assert.equal(clean.courses[0].name, 'Cơ sở dữ liệu');
-  assert.equal(clean.courses[0].credits, 3);
-  assert.equal(clean.courses[1].credits, 4);
-  assert.equal(clean.skippedCount, 0);
+test('buildGpaTrajectory: sinh dữ liệu biểu đồ qua từng môn (điểm thực tế và dự phóng)', () => {
+  const traj = buildGpaTrajectory({
+    earnedCredits: 60,
+    currentGpa: 3.0,
+    targetGpa: 3.2,
+    courses: [
+      { name: 'Khóa luận tốt nghiệp', credits: 10, expectedLetter: 'A' },
+      { name: 'Chuyên đề', credits: 5 },
+    ],
+  });
 
-  const fenced = parseScannedCoursesJson('```json\n[{"tenMon":"Trí tuệ nhân tạo","soTinChi":"2,5"},{"name":"","credits":3},{"name":"Sai TC","credits":0}]\n```');
-  assert.equal(fenced.valid, true);
-  assert.equal(fenced.courses.length, 1);
-  assert.equal(fenced.courses[0].name, 'Trí tuệ nhân tạo');
-  assert.equal(fenced.courses[0].credits, 2.5);
-  assert.equal(fenced.skippedCount, 2);
+  assert.equal(traj.valid, true);
+  assert.equal(traj.points.length, 3);
+  assert.equal(traj.points[0].isCurrent, true);
+  assert.equal(traj.points[0].gpa, 3.0);
 
-  const wrapped = parseScannedCoursesJson({ courses: [{ title: 'Hệ điều hành', credit: 3 }] });
-  assert.equal(wrapped.valid, true);
-  assert.equal(wrapped.courses.length, 1);
+  // Sau 10 TC đạt A (4.0): (180 + 40) / 70 = 3.1428...
+  assert.equal(traj.points[1].isProjected, false);
+  assertApprox(traj.points[1].gpaRaw, 220 / 70, 1e-6);
+  assert.ok(traj.points[1].deltaFromCurrent > 0);
 
-  assert.equal(parseScannedCoursesJson('').valid, false);
-  assert.equal(parseScannedCoursesJson('không phải json').valid, false);
-  assert.equal(parseScannedCoursesJson('[]').valid, false);
+  // Môn chưa có điểm -> dự phóng để chạm đúng mục tiêu 3.20 sau 75 TC
+  assert.equal(traj.points[2].isProjected, true);
+  assert.equal(traj.hasProjected, true);
+  assert.equal(traj.points[2].gpa, 3.2);
+  assert.ok(traj.minY >= 0 && traj.maxY <= 4 && traj.minY < traj.maxY);
+
+  // Dữ liệu lỗi -> valid = false
+  assert.equal(
+    buildGpaTrajectory({ earnedCredits: -1, currentGpa: 3.0, targetGpa: 3.2, courses: [] }).valid,
+    false
+  );
 });
 
 test('calculateMaintainGpa: tính đúng điểm tối thiểu để duy trì GPA mục tiêu trên bảng môn học', () => {

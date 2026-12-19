@@ -108,7 +108,7 @@
         classifyDegree,
         calculateGpaFromCourses,
         suggestGradeMix,
-        parseScannedCoursesJson,
+        buildGpaTrajectory,
         calculateMaintainGpa,
         simulateGraduation,
         buildTargetComparison,
@@ -291,21 +291,25 @@
           equal(byKey.very_good.status, 'feasible');
           equal(byKey.excellent.status, 'impossible');
         }],
-        ['parseScannedCoursesJson: đọc JSON sạch, markdown fence & lọc dòng lỗi', () => {
-          const clean = parseScannedCoursesJson('[{"name":"Cơ sở dữ liệu","credits":3},{"name":"Web","credits":"4"}]');
-          equal(clean.valid, true);
-          equal(clean.courses.length, 2);
-          equal(clean.courses[1].credits, 4);
-
-          const fenced = parseScannedCoursesJson('```json\n[{"tenMon":"AI","soTinChi":"2,5"},{"name":"","credits":3},{"name":"Lỗi","credits":0}]\n```');
-          equal(fenced.valid, true);
-          equal(fenced.courses.length, 1);
-          equal(fenced.courses[0].credits, 2.5);
-          equal(fenced.skippedCount, 2);
-
-          equal(parseScannedCoursesJson({ courses: [{ title: 'OS', credit: 3 }] }).valid, true);
-          equal(parseScannedCoursesJson('').valid, false);
-          equal(parseScannedCoursesJson('[]').valid, false);
+        ['buildGpaTrajectory: sinh dữ liệu biểu đồ qua từng môn (thực tế & dự phóng)', () => {
+          const traj = buildGpaTrajectory({
+            earnedCredits: 60,
+            currentGpa: 3.0,
+            targetGpa: 3.2,
+            courses: [
+              { name: 'Khóa luận tốt nghiệp', credits: 10, expectedLetter: 'A' },
+              { name: 'Chuyên đề', credits: 5 },
+            ],
+          });
+          equal(traj.valid, true);
+          equal(traj.points.length, 3);
+          equal(traj.points[0].gpa, 3.0);
+          equal(traj.points[1].isProjected, false);
+          approx(traj.points[1].gpaRaw, 220 / 70);
+          equal(traj.points[2].isProjected, true);
+          equal(traj.hasProjected, true);
+          equal(traj.points[2].gpa, 3.2);
+          equal(buildGpaTrajectory({ earnedCredits: -1, currentGpa: 3.0, targetGpa: 3.2, courses: [] }).valid, false);
         }],
         ['calculateMaintainGpa: tính điểm tối thiểu duy trì GPA trên bảng môn học', () => {
           const exact = calculateMaintainGpa({
